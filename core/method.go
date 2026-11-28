@@ -237,6 +237,16 @@ var methodHandlers = map[CoreMethod]methodHandler{
 
 	probeOutboundIPMethod: withArguments(handleOutboundIp),
 	probeServicesMethod:   withArguments(handleServiceCheck),
+
+	mitmCertificateMethod:         withoutArguments(handleGetMitmCertificate),
+	mitmGenerateCertificateMethod: fallibleWithoutArguments(handleGenerateMitmCertificate),
+	mitmValidateMethod:            withArguments(handleValidateMitm),
+	mitmIssueCertificateMethod:    withFallible(handleIssueMitmCertificate),
+	mitmRunScriptMethod:           withArguments(handleMitmRunScript),
+	mitmExchangesMethod:           withArguments(handleMitmExchanges),
+	mitmQueryMethod:               withArguments(handleMitmQuery),
+	mitmExchangeMethod:            withArguments(handleMitmExchange),
+	mitmBodyMethod:                withArguments(handleMitmBody),
 }
 
 func watchRouteHandler(call *MethodCall) (any, error) {

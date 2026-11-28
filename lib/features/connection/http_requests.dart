@@ -306,7 +306,7 @@ class HttpRequestRow extends StatelessWidget {
     };
     final row = DecorationListItem(
       isSelected: selected,
-      leading: LabelWell(label: exchange.method),
+      leading: MitmAppWell(app: exchange.app, method: exchange.method),
       title: Text(
         exchange.path.isNotEmpty ? exchange.path : exchange.url,
         maxLines: 1,
@@ -351,5 +351,47 @@ class HttpRequestRow extends StatelessWidget {
       onPressed: onPressed,
     );
     return selected ? RecordSelectedRow(child: row) : row;
+  }
+}
+
+/// The leading avatar of a captured request. When the core resolved the app
+/// that issued it, show that app's icon; the HTTP method stays as the fallback
+/// tile so a row is never blank.
+class MitmAppWell extends StatelessWidget {
+  final MitmApp? app;
+  final String method;
+  final double size;
+
+  const MitmAppWell({
+    super.key,
+    required this.app,
+    required this.method,
+    this.size = 40,
+  });
+
+  String get _packageName {
+    final value = app;
+    if (value == null) return '';
+    return value.process.isNotEmpty ? value.process : value.processPath;
+  }
+
+  Widget _buildFallback(BuildContext context, Widget? icon) {
+    if (icon != null) {
+      return SizedBox.square(dimension: size, child: icon);
+    }
+    return LabelWell(label: method, size: size);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final packageName = _packageName;
+    if (packageName.isEmpty) {
+      return LabelWell(label: method, size: size);
+    }
+    return OwnPackageIcon(
+      packageName: packageName,
+      size: size,
+      builder: _buildFallback,
+    );
   }
 }

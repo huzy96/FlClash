@@ -20,6 +20,7 @@ import (
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 type TunCallbacks interface {
@@ -49,6 +50,10 @@ func (th *TunHandler) start(fd int, stack, address, dns, options string) bool {
 	th.initHook()
 	th.mu.Unlock()
 	socketProtection.activate(th.callbacks.Protect)
+
+	// Android's VPN traffic enters through sing-tun instead of a listener, so
+	// the MITM wrapper has to be handed to it explicitly.
+	t.SetTunnel(mitmTunnelFor(tunnel.Tunnel))
 
 	// t.Start runs outside th.mu on purpose: a socket opened anywhere inside
 	// Start reaches the hooks on this very goroutine, and the owner lookup's

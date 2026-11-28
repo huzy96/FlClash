@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/metacubex/mihomo/constant"
+	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
@@ -28,6 +28,16 @@ type startOptions struct {
 // whether tunNew was reached; the options built below never enable the
 // tun features whose validation runs before tunNew, so New cannot fail
 // before taking ownership of dupFd.
+var activeTunnel C.Tunnel = tunnel.Tunnel
+
+func SetTunnel(t C.Tunnel) {
+	if t == nil {
+		activeTunnel = tunnel.Tunnel
+		return
+	}
+	activeTunnel = t
+}
+
 func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	var settings startOptions
 	if err := json.Unmarshal([]byte(rawOptions), &settings); err != nil {
@@ -37,9 +47,9 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	}
 	var prefix4 []netip.Prefix
 	var prefix6 []netip.Prefix
-	tunStack, ok := constant.StackTypeMapping[strings.ToLower(stack)]
+	tunStack, ok := C.StackTypeMapping[strings.ToLower(stack)]
 	if !ok {
-		tunStack = constant.TunMips
+		tunStack = C.TunMips
 	}
 	for _, a := range strings.Split(address, ",") {
 		a = strings.TrimSpace(a)
@@ -96,7 +106,7 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		FileDescriptor:       dupFd,
 	}
 
-	listener, err := sing_tun.New(options, tunnel.Tunnel)
+	listener, err := sing_tun.New(options, activeTunnel)
 
 	if err != nil {
 		log.Errorln("TUN: %v", err)
