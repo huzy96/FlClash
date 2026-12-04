@@ -1,0 +1,184 @@
+# QX [policy] + [filter_remote] -> Clash (mihomo) fragment
+# Import with FlClash's custom-profile import, or merge into an existing profile.
+#
+# Two substitutions are required before use:
+#   1. PROXY  - QX's built-in main proxy. Replace it with a real proxy/group
+#               name from your subscription, or remove that member.
+#   2. BASE_URL - the root your QX config resolves filter_remote paths against.
+#               Replace every BASE_URL below with that root (e.g. the raw
+#               GitHub URL of your rule repository).
+#
+# mihomo compiles `filter` with regexp2 (.NET compatible), which accepts the
+# QX lookaheads verbatim, so server-tag-regex is copied as-is. Note that
+# mihomo ignores `exclude-filter` on the include-all-proxies path, hence the
+# exclusions stay inside `filter` instead of being split out.
+
+proxy-groups:
+  # [policy] static
+  - name: 全球加速
+    type: select
+    proxies:
+      - DIRECT
+      - PROXY
+      - 自动选择
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 狮城节点
+      - 美国节点
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Global.png
+
+  - name: 声田音乐
+    type: select
+    proxies:
+      - DIRECT
+      - PROXY
+      - 自动选择
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 狮城节点
+      - 美国节点
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Spotify.png
+
+  - name: 国际媒体
+    type: select
+    proxies:
+      - DIRECT
+      - PROXY
+      - 自动选择
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 狮城节点
+      - 美国节点
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/StreamingSE.png
+
+  - name: 兜底分流
+    type: select
+    proxies:
+      - DIRECT
+      - PROXY
+      - 自动选择
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 狮城节点
+      - 美国节点
+      - 全球加速
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Final.png
+
+  # [policy] url-latency-benchmark
+  # check-interval -> interval, tolerance -> tolerance, alive-checking has no
+  # mihomo equivalent, img-url -> icon, server-tag-regex -> filter.
+  - name: 自动选择
+    type: url-test
+    include-all: true
+    filter: '^(?!.*(?:网易|墨鱼)).*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Auto.png
+
+  - name: 香港节点
+    type: url-test
+    include-all: true
+    filter: '(?=.*(港|HK|(?i)Hong))^((?!(台|日|韩|新|美)).)*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Hong_Kong.png
+
+  - name: 台湾节点
+    type: url-test
+    include-all: true
+    filter: '(?=.*(台|TW|(?i)Taiwan))^((?!(港|日|韩|新|美)).)*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Taiwan.png
+
+  - name: 日本节点
+    type: url-test
+    include-all: true
+    filter: '(?=.*(日|JP|(?i)Japan))^((?!(港|台|韩|新|美)).)*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Japan.png
+
+  - name: 狮城节点
+    type: url-test
+    include-all: true
+    filter: '(?=.*(新|狮|獅|SG|(?i)Singapore))^((?!(港|台|日|韩|美)).)*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/Singapore.png
+
+  - name: 美国节点
+    type: url-test
+    include-all: true
+    filter: '(?=.*(美|US|(?i)States|American))^((?!(港|台|日|韩|新)).)*$'
+    url: https://www.gstatic.com/generate_204
+    interval: 1200
+    tolerance: 0
+    icon: https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/United_States.png
+
+# [filter_remote]
+# tag -> rule-provider name, force-policy -> RULE-SET target,
+# update-interval -> interval, enabled=false -> omitted,
+# opt-parser and img-url have no mihomo equivalent.
+# behavior defaults to `domain`; change to `ipcidr` for IP-only sets.
+rule-providers:
+  自定义规则:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/Custom.conf
+    path: ./rulesets/Custom.yaml
+    interval: 2592000
+  广告终结者:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/adBlock.conf
+    path: ./rulesets/adBlock.yaml
+    interval: 2592000
+  Ai-All-In-One:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/AI.conf
+    path: ./rulesets/AI.yaml
+    interval: 2592000
+  Github分流:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/GitHub.conf
+    path: ./rulesets/GitHub.yaml
+    interval: 2592000
+  Spotify音乐:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/Spotify.conf
+    path: ./rulesets/Spotify.yaml
+    interval: 2592000
+  国际媒体:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/Streaming.conf
+    path: ./rulesets/Streaming.yaml
+    interval: 2592000
+  全球加速规则:
+    type: http
+    behavior: domain
+    url: BASE_URL/filter/Proxy.conf
+    path: ./rulesets/Proxy.yaml
+    interval: 2592000
+
+rules:
+  - RULE-SET,自定义规则,全球加速
+  - RULE-SET,广告终结者,REJECT
+  - RULE-SET,Ai-All-In-One,全球加速
+  - RULE-SET,Github分流,全球加速
+  - RULE-SET,Spotify音乐,声田音乐
+  - RULE-SET,国际媒体,国际媒体
+  - RULE-SET,全球加速规则,全球加速
