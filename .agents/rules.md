@@ -2,6 +2,20 @@
 
 These are repository coding and testing conventions. Codex command permission rules belong in `.codex/rules/*.rules`; see `.agents/agent-config.md` before adding those.
 
+## Contents
+
+- [Dart and Flutter Style](#dart-and-flutter-style)
+- [Comments](#comments)
+- [Core API Safety](#core-api-safety)
+- [Lifecycle Rules](#lifecycle-rules)
+- [UI Frame Budget](#ui-frame-budget)
+- [Testing Rules](#testing-rules)
+- [Running the App Locally](#running-the-app-locally)
+- [Commit Messages](#commit-messages)
+- [Migrations](#migrations)
+- [rsFeature](#rsfeature)
+- [Generated Code](#generated-code)
+
 ## Dart and Flutter Style
 
 The lint set lives in `lint_options.yaml` at the repo root. The root `analysis_options.yaml` and every local plugin under
