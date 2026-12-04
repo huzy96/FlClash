@@ -528,10 +528,12 @@ func (m *mitmTunnel) roundTrip(req *http.Request, md *C.Metadata, scheme string,
 	port := strconv.Itoa(int(md.DstPort))
 	rawURL := scheme + "://" + host + ":" + port + req.URL.RequestURI()
 	engine := mitmEngine()
-	proto := "HTTP/1.1"
-	if upstreamProto == "h2" {
-		proto = "HTTP/2.0"
-	}
+	// The capture must record the protocol the client actually used on this
+	// request. `upstreamProto` only selects the forwarding path; borrowing it
+	// for the label would mark every request on an h2 connection as HTTP/2,
+	// even one that arrived as HTTP/1.1.
+	proto := captureProto(req.Proto, upstreamProto)
+	log.Debugln("[MITM] capture %s %s request-proto=%q branch=%s", req.Method, host, req.Proto, upstreamProto)
 
 	x := &mitm.Exchange{
 		Method:         req.Method,
@@ -776,6 +778,23 @@ func decodeBody(data []byte, encoding string) ([]byte, bool) {
 		return nil, false
 	}
 	return decoded, true
+}
+
+// captureProto normalizes the wire protocol of one request for the request
+// list and HAR export. The request's own Proto is authoritative because ALPN
+// describes a connection, not the individual requests carried on it. The
+// fallback only covers clients that leave Proto empty.
+func captureProto(requestProto, fallback string) string {
+	switch strings.ToLower(strings.TrimSpace(requestProto)) {
+	case "http/2.0", "http/2", "h2":
+		return "HTTP/2.0"
+	case "http/1.1", "http/1.0", "http/1":
+		return "HTTP/1.1"
+	}
+	if strings.EqualFold(strings.TrimSpace(fallback), "h2") {
+		return "HTTP/2.0"
+	}
+	return "HTTP/1.1"
 }
 
 func outboundHost(req *http.Request, fallback string) string {

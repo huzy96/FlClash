@@ -538,3 +538,25 @@ func TestTLSConfigDefaultsToHTTP1AndCanOfferH2(t *testing.T) {
 		t.Fatalf("explicit NextProtos = %v, want [h2 http/1.1]", cfg.NextProtos)
 	}
 }
+
+func TestCaptureProtoUsesRequestNotConnectionBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		request     string
+		branchProto string
+		want        string
+	}{
+		{"http1 on http1 branch", "HTTP/1.1", "http/1.1", "HTTP/1.1"},
+		{"http1 on h2 branch", "HTTP/1.1", "h2", "HTTP/1.1"},
+		{"h2 on h2 branch", "HTTP/2.0", "h2", "HTTP/2.0"},
+		{"h2 on http1 branch", "HTTP/2.0", "http/1.1", "HTTP/2.0"},
+		{"empty proto uses h2 branch", "", "h2", "HTTP/2.0"},
+		{"empty proto uses http1 branch", "", "http/1.1", "HTTP/1.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := captureProto(tc.request, tc.branchProto); got != tc.want {
+				t.Fatalf("captureProto(%q, %q) = %q, want %q", tc.request, tc.branchProto, got, tc.want)
+			}
+		})
+	}
+}
