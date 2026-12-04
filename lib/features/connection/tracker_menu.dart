@@ -52,8 +52,8 @@ List<PopupMenuItem> trackerDetailMenuItems(
     ref.read(patchClashConfigProvider).mitm,
   );
   return [
-    if (metadata.host.isNotEmpty)
-      copyMenuItem(appLocalizations.copyHost, metadata.host),
+    if (trackerInfo.ruleHost.isNotEmpty)
+      copyMenuItem(appLocalizations.copyHost, trackerInfo.ruleHost),
     if (destination.isNotEmpty)
       copyMenuItem(appLocalizations.copyDestination, destination),
     copyMenuItem(

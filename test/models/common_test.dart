@@ -136,6 +136,47 @@ void main() {
       expect(trackerInfo.title, 'example.com');
       expect(trackerInfo.progressText, 'Browser(501)');
     });
+
+    test('uses the sniffed host the Core routes on', () {
+      final metadata = Metadata.fromJson({
+        'network': 'tcp',
+        'host': '',
+        'sniffHost': 'upos.bilivideo.com',
+        'destinationIP': '117.185.17.235',
+        'destinationPort': '80',
+      });
+      final trackerInfo = TrackerInfo(
+        id: '1',
+        start: DateTime(2026),
+        metadata: metadata,
+        chains: const ['DIRECT'],
+        rule: 'DomainSuffix',
+        rulePayload: 'bilivideo.com',
+      );
+
+      expect(metadata.sniffHost, 'upos.bilivideo.com');
+      expect(trackerInfo.ruleHost, 'upos.bilivideo.com');
+      expect(trackerInfo.title, 'upos.bilivideo.com');
+      expect(trackerInfo.searchFields, contains('upos.bilivideo.com'));
+      expect(metadata.destinationIP, '117.185.17.235');
+    });
+
+    test('keeps the original host when nothing was sniffed', () {
+      final trackerInfo = TrackerInfo(
+        id: '1',
+        start: DateTime(2026),
+        metadata: const Metadata(
+          host: 'example.com',
+          destinationIP: '1.1.1.1',
+        ),
+        chains: const ['DIRECT'],
+        rule: 'MATCH',
+        rulePayload: '',
+      );
+
+      expect(trackerInfo.ruleHost, 'example.com');
+      expect(trackerInfo.title, 'example.com');
+    });
   });
 
   group('TrafficExt', () {

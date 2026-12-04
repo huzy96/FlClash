@@ -98,6 +98,9 @@ abstract class Metadata with _$Metadata {
     @Default('') String destinationIP,
     @Default('') String destinationPort,
     @Default('') String host,
+    /// The domain the Core sniffed for rule matching. mihomo routes on this
+    /// instead of [host] when it is set, so the UI must show the same host.
+    @JsonKey(name: 'sniffHost') @Default('') String sniffHost,
     DnsMode? dnsMode,
     @Default('') String process,
     @Default('') String processPath,
@@ -210,8 +213,15 @@ extension TrackerInfoExt on TrackerInfo {
   /// when the app saw it go.
   DateTime? get endedAt => closedAt == null ? null : end?.endedAt ?? closedAt;
 
+  /// The host mihomo actually routed on: a sniffed domain wins over the
+  /// connection's original host, matching the Core's `RuleHost()`.
+  String get ruleHost {
+    final sniffed = metadata.sniffHost;
+    return sniffed.isNotEmpty ? sniffed : metadata.host;
+  }
+
   String get title {
-    final host = metadata.host;
+    final host = ruleHost;
     if (host.isNotEmpty) {
       return host;
     }
@@ -238,6 +248,7 @@ extension TrackerInfoExt on TrackerInfo {
   List<String> get searchFields => [
     metadata.network,
     metadata.host,
+    metadata.sniffHost,
     metadata.destinationIP,
     metadata.destinationPort,
     metadata.sourceIP,

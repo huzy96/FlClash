@@ -221,7 +221,9 @@ class TrackerInfoDetailView extends ConsumerWidget {
           ),
           (appLocalizations.remoteDestination, metadata.remoteDestination),
         ]),
-        ..._buildRows(copyable: true, [(appLocalizations.host, metadata.host)]),
+        ..._buildRows(copyable: true, [
+          (appLocalizations.host, trackerInfo.ruleHost),
+        ]),
         ..._buildRows([
           (
             appLocalizations.destinationGeoIP,

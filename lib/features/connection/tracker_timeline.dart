@@ -128,9 +128,11 @@ List<TimelineEvent> trackerTimelineEvents(
       '${appLocalizations.handshake} ${_milliseconds(dialStart, dialEnd)}',
     _ => null,
   };
-  final address = metadata.destinationIP.isNotEmpty
-      ? metadata.destinationIP
-      : metadata.host;
+  // Show the host the rule actually matched, then the dialed address. When
+  // sniffing supplied the host the connection itself still went to an IP.
+  final address = trackerInfo.ruleHost.isNotEmpty
+      ? trackerInfo.ruleHost
+      : metadata.destinationIP;
   final target = trackerEndpointText(address, metadata.destinationPort);
   final traffic = [
     '${appLocalizations.download} ${trackerInfo.download.traffic.show}',

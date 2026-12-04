@@ -146,8 +146,9 @@ String trackerEndpointText(String ip, String port) {
 /// What copying a connection gives: its host, or its address without one.
 String trackerCopyText(TrackerInfo trackerInfo) {
   final metadata = trackerInfo.metadata;
-  if (metadata.host.isNotEmpty) {
-    return metadata.host;
+  final host = trackerInfo.ruleHost;
+  if (host.isNotEmpty) {
+    return host;
   }
   return trackerEndpointText(metadata.destinationIP, metadata.destinationPort);
 }
