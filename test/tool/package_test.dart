@@ -36,19 +36,36 @@ PackageContext _context(
 
 void main() {
   test('parses -v, --env and several Android ABIs', () {
-    final results = package.createPackageArgParser().parse([
+    final arguments = [
       'android',
       '-v',
       '--env',
       'dev',
       '--arch',
       'arm64,universal',
-    ]);
+    ];
+    final results = package.createPackageArgParser().parse(arguments);
 
     expect(results['verbose'], isTrue);
+    expect(package.verbosityOf(arguments, results), 1);
     expect(results['env'], 'dev');
     expect(results['arch'], ['arm64', 'universal']);
     expect(results.rest, ['android']);
+  });
+
+  test('parses -vv as double verbosity for the flutter build', () {
+    final arguments = ['android', '-vv'];
+    final results = package.createPackageArgParser().parse(arguments);
+
+    expect(results['verbose'], isTrue);
+    expect(package.verbosityOf(arguments, results), 2);
+    expect(
+      package.flutterBuildArguments(
+        _context(ReleaseOs.windows),
+        verbosity: 2,
+      ),
+      contains('-vv'),
+    );
   });
 
   group('flutter build arguments', () {
@@ -57,7 +74,7 @@ void main() {
         package.flutterBuildArguments(
           _context(ReleaseOs.android),
           androidArches: [ReleaseArch.arm64, ReleaseArch.armv7],
-          verbose: false,
+          verbosity: 0,
         ),
         [
           'build',
@@ -78,7 +95,7 @@ void main() {
       expect(
         package.flutterBuildArguments(
           _context(ReleaseOs.windows),
-          verbose: true,
+          verbosity: 1,
         ),
         [
           'build',

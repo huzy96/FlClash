@@ -57,8 +57,26 @@ ArgParser createPackageArgParser() {
       negatable: false,
       help: 'Print every artifact name and step, build nothing.',
     )
-    ..addFlag('verbose', abbr: 'v', negatable: false)
+    ..addFlag(
+      'verbose',
+      abbr: 'v',
+      negatable: false,
+      help: 'Verbose build output; use -vv for even more detail.',
+    )
     ..addFlag('help', abbr: 'h', negatable: false);
+}
+
+/// args collapses `-vv` into the same boolean as `-v`; count the raw v flags
+/// to tell the two levels apart.
+int verbosityOf(List<String> arguments, ArgResults results) {
+  if (results['verbose'] != true) return 0;
+  var level = 1;
+  for (final argument in arguments) {
+    if (!argument.startsWith('-') || argument.startsWith('--')) continue;
+    final count = argument.substring(1).split('').where((v) => v == 'v').length;
+    if (count > level) level = count;
+  }
+  return level;
 }
 
 void _usage(ArgParser parser) {
@@ -131,7 +149,7 @@ List<String> packagesNotBuildingAssets(String pubspec) {
 List<String> flutterBuildArguments(
   PackageContext context, {
   List<ReleaseArch> androidArches = const [],
-  required bool verbose,
+  required int verbosity,
 }) {
   final android = context.os == ReleaseOs.android;
   final split = androidArches.where((arch) => arch != ReleaseArch.universal);
@@ -148,7 +166,8 @@ List<String> flutterBuildArguments(
     context.buildName,
     '--build-number',
     context.buildNumber,
-    if (verbose) '--verbose',
+    if (verbosity == 1) '--verbose',
+    if (verbosity >= 2) '-vv',
   ];
 }
 
@@ -163,7 +182,7 @@ List<Step> planBuild(
   required String env,
   String? tag,
   required List<ReleaseArch> androidArches,
-  required bool verbose,
+  required int verbosity,
 }) {
   final defines = buildDefines(env: env, tag: tag);
   final steps = <Step>[
@@ -188,7 +207,7 @@ List<Step> planBuild(
         flutterBuildArguments(
           context,
           androidArches: splitArches,
-          verbose: verbose,
+          verbosity: verbosity,
         ),
         workingDirectory: context.root,
       ),
@@ -198,7 +217,7 @@ List<Step> planBuild(
     steps.add(
       Command(
         'flutter',
-        flutterBuildArguments(context, verbose: verbose),
+        flutterBuildArguments(context, verbosity: verbosity),
         workingDirectory: context.root,
       ),
     );
@@ -223,7 +242,7 @@ TargetPlan planTarget(
   };
 }
 
-Future<int> _package(ArgResults results) async {
+Future<int> _package(ArgResults results, List<String> arguments) async {
   final host = hostOs();
   if (host == null) {
     throw PackageError('unsupported host ${Platform.operatingSystem}');
@@ -283,6 +302,7 @@ Future<int> _package(ArgResults results) async {
     outputDirectory: p.absolute(results['out'] as String),
   );
   final verbose = results['verbose'] as bool;
+  final verbosity = verbosityOf(arguments, results);
   final plans = [
     for (final target in targets)
       planTarget(context, target, androidArches: androidArches),
@@ -293,7 +313,7 @@ Future<int> _package(ArgResults results) async {
       env: env,
       tag: resolved.tag,
       androidArches: androidArches,
-      verbose: verbose,
+      verbosity: verbosity,
     ),
     for (final plan in plans) ...plan.steps,
   ];
@@ -387,7 +407,7 @@ Future<void> main(List<String> arguments) async {
       _usage(parser);
       exit(0);
     }
-    exit(await _package(results));
+    exit(await _package(results, arguments));
   } on PackageError catch (error) {
     stderr.writeln('package: $error');
     exit(1);

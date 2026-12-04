@@ -13,17 +13,22 @@ launch_package=""
 uninstall=0
 verify=1
 adb_bin="${ADB:-adb}"
+verbose=""                       # '' | -v | -vv, forwarded to package.dart
+watch="${BUILD_WATCH:-1}"        # 1 = print live build progress while waiting
+watch_interval="${BUILD_WATCH_INTERVAL:-20}"
+watcher_pid=""
 
 usage() {
   cat <<'EOF'
 Usage: tool/install_apk.sh [options]
 
-Install an arm64 APK onto a connected Android device with adb. By default it
-picks the newest dist/*-android-arm64.apk, falling back to the Flutter build
-output.
+Build a fresh arm64 APK and install it on a connected Android device with adb.
+The build runs `dart tool/package.dart android --arch arm64`; the resulting
+dist/*-android-arm64.apk is then installed. Pass --apk to skip the build and
+install an existing file.
 
 Options:
-  --apk PATH            APK to install (default: newest arm64 build)
+  --apk PATH            Install this APK without building it
   --device SERIAL       adb device to use; default is the only device, or the
                         USB one when a device is reachable over several transports
   --connect HOST:PORT   adb connect to a network device first
@@ -31,14 +36,26 @@ Options:
   --package NAME        Package to launch/verify (default: read from the APK)
   --uninstall           Uninstall the existing package before installing
   --no-verify           Skip the device-side SHA256 comparison
+  -v, --verbose         Pass -v to the build (prints each Flutter subcommand)
+  -vv                   Pass -vv (more build detail)
+  --no-watch            Disable the live build progress printer
+  --watch-interval N    Seconds between progress lines (default: 20)
   -h, --help            Show this help.
 
 Environment:
   ADB          adb binary (default: adb on PATH)
   ADB_DEVICE   default device serial
+  BUILD_WATCH              set to 0 to disable live progress (default: 1)
+  BUILD_WATCH_INTERVAL     progress interval in seconds (default: 20)
+
+Notes:
+  The quiet "Running Gradle task 'assembleRelease'" step also cross-compiles
+  the Rust native assets (cargo/rustc for Android) and resolves Gradle
+  dependencies. -v prints the subcommands; the watcher prints which process
+  is running and the elapsed build time.
 
 Examples:
-  tool/install_apk.sh
+  tool/install_apk.sh                       # build, then install over USB
   tool/install_apk.sh --device 192.168.1.15:5555 --launch
   tool/install_apk.sh --apk dist/FlClash-0.9.5-android-arm64.apk --uninstall
 EOF
@@ -47,6 +64,30 @@ EOF
 die() {
   echo "error: $*" >&2
   exit 1
+}
+
+format_duration() {
+  local seconds="$1"
+  printf '%02d:%02d' "$((seconds / 60))" "$((seconds % 60))"
+}
+
+# Gradle's assembleRelease output is quiet for minutes: Flutter cross-compiles
+# the Rust native assets and Gradle resolves dependencies. Sample the process
+# tree so the wait shows what is actually running.
+watch_build() {
+  local start=$SECONDS elapsed procs
+  while sleep "$watch_interval"; do
+    elapsed=$((SECONDS - start))
+    printf '\n[build %s] active build processes:\n' "$(format_duration "$elapsed")" >&2
+    procs="$(ps -Ao pid=,etime=,command= 2>/dev/null \
+      | grep -Ei 'cargo|rustc|gradle|kotlin|dart tool/package' \
+      | grep -v grep | cut -c1-140 | head -8 || true)"
+    if [[ -n "$procs" ]]; then
+      printf '%s\n' "$procs" >&2
+    else
+      echo '  (none matched - Gradle is likely resolving dependencies)' >&2
+    fi
+  done
 }
 
 while (($#)); do
@@ -78,6 +119,16 @@ while (($#)); do
     --package=*) launch_package="${1#*=}" ;;
     --uninstall) uninstall=1 ;;
     --no-verify) verify=0 ;;
+    -v | --verbose) verbose="-v" ;;
+    -vv) verbose="-vv" ;;
+    --no-watch) watch=0 ;;
+    --watch) watch=1 ;;
+    --watch-interval)
+      shift
+      (($#)) || die "--watch-interval needs a value"
+      watch_interval="$1"
+      ;;
+    --watch-interval=*) watch_interval="${1#*=}" ;;
     -h | --help)
       usage
       exit 0
@@ -127,26 +178,65 @@ fi
 state="$("$adb_bin" -s "$device" get-state 2>/dev/null || true)"
 [[ "$state" == "device" ]] || die "device '$device' is not online (state: ${state:-unavailable})"
 
-find_apk() {
-  local candidate
-  candidate="$(ls -t dist/*-android-arm64.apk 2>/dev/null | head -1 || true)"
-  if [[ -n "$candidate" ]]; then
-    printf '%s\n' "$candidate"
-    return 0
+build_apk() {
+  echo "building arm64 APK..."
+  local rustup_bin jdk
+  rustup_bin="$(brew --prefix rustup 2>/dev/null || true)"
+  if [[ -n "$rustup_bin" && -x "$rustup_bin/bin/rustup" ]]; then
+    PATH="$rustup_bin/bin:$PATH"
+    export PATH
   fi
-  for candidate in \
-    build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-    build/app/outputs/apk/release/app-arm64-v8a-release.apk; do
-    if [[ -f "$candidate" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
+  if [[ -z "${ANDROID_HOME:-}" && -d "$HOME/Library/Android/sdk" ]]; then
+    ANDROID_HOME="$HOME/Library/Android/sdk"
+    export ANDROID_HOME
+  fi
+  if [[ -z "${JAVA_HOME:-}" ]]; then
+    jdk="$(brew --prefix openjdk@17 2>/dev/null || true)"
+    if [[ -n "$jdk" ]]; then
+      JAVA_HOME="$jdk"
+      export JAVA_HOME
+      PATH="$jdk/bin:$PATH"
+      export PATH
     fi
-  done
-  return 1
+  fi
+  local started=$SECONDS code=0
+  if [[ "$watch" == "1" ]]; then
+    watch_build &
+    watcher_pid=$!
+  fi
+  if env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
+    RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.0}" \
+    PUB_HOSTED_URL="${PUB_HOSTED_URL:-https://pub.flutter-io.cn}" \
+    GOPROXY="${GOPROXY:-https://goproxy.cn}" \
+    dart tool/package.dart android --arch arm64 ${verbose:+"$verbose"}; then
+    code=0
+  else
+    code=$?
+  fi
+  if [[ -n "$watcher_pid" ]]; then
+    kill "$watcher_pid" 2>/dev/null || true
+    wait "$watcher_pid" 2>/dev/null || true
+    watcher_pid=""
+  fi
+  echo "build took $(format_duration $((SECONDS - started)))"
+  ((code == 0)) || die "build failed with exit $code"
+  apk="$(ls -t dist/*-android-arm64.apk 2>/dev/null | head -1 || true)"
+  [[ -n "$apk" ]] || die "build finished but no arm64 APK found in dist/"
 }
 
 if [[ -z "$apk" ]]; then
-  apk="$(find_apk)" || die "no arm64 APK found; build one with 'make package-android' or pass --apk"
+  lock_was_clean=1
+  git diff --quiet HEAD -- pubspec.lock || lock_was_clean=0
+  cleanup_lock() {
+    if [[ -n "$watcher_pid" ]]; then
+      kill "$watcher_pid" 2>/dev/null || true
+    fi
+    if ((lock_was_clean)); then
+      git checkout -- pubspec.lock 2>/dev/null || true
+    fi
+  }
+  trap cleanup_lock EXIT
+  build_apk
 fi
 [[ -f "$apk" ]] || die "APK not found: $apk"
 [[ -r "$apk" ]] || die "APK not readable: $apk"
