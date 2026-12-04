@@ -24,28 +24,22 @@ void main() {
     }
   });
 
-  List<PageLabel> labelsFor(
-    NavigationItemMode mode, {
-    bool capturing = false,
-  }) => [
+  List<PageLabel> labelsFor(NavigationItemMode mode) => [
     for (final item in navigation.getItems(
       openLogs: true,
       hasProxies: true,
-      capturing: capturing,
     ))
       if (item.modes.contains(mode)) item.label,
   ];
 
   test('the desktop sidebar keeps connections right after proxies', () {
-    for (final capturing in [false, true]) {
-      expect(labelsFor(NavigationItemMode.desktop, capturing: capturing), [
-        PageLabel.dashboard,
-        PageLabel.proxies,
-        PageLabel.requests,
-        PageLabel.profiles,
-        PageLabel.tools,
-      ]);
-    }
+    expect(labelsFor(NavigationItemMode.desktop), [
+      PageLabel.dashboard,
+      PageLabel.proxies,
+      PageLabel.requests,
+      PageLabel.profiles,
+      PageLabel.tools,
+    ]);
   });
 
   test('logs open from the tools list alone', () {
@@ -58,20 +52,8 @@ void main() {
     }
   });
 
-  test('requests leaves the tools list for the mobile bar only while HTTP '
-      'is captured', () {
+  test('requests stays on the mobile bar and out of the tools list', () {
     expect(labelsFor(NavigationItemMode.mobile), [
-      PageLabel.dashboard,
-      PageLabel.proxies,
-      PageLabel.profiles,
-      PageLabel.tools,
-    ]);
-    expect(
-      labelsFor(NavigationItemMode.moreFull),
-      contains(PageLabel.requests),
-    );
-
-    expect(labelsFor(NavigationItemMode.mobile, capturing: true), [
       PageLabel.dashboard,
       PageLabel.proxies,
       PageLabel.requests,
@@ -79,7 +61,7 @@ void main() {
       PageLabel.tools,
     ]);
     expect(
-      labelsFor(NavigationItemMode.moreFull, capturing: true),
+      labelsFor(NavigationItemMode.moreFull),
       isNot(contains(PageLabel.requests)),
     );
   });

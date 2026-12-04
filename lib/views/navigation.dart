@@ -11,7 +11,6 @@ class Navigation implements NavigationPort {
   List<NavigationItem> getItems({
     bool openLogs = false,
     bool hasProxies = false,
-    bool capturing = false,
   }) {
     return [
       NavigationItem(
@@ -31,9 +30,7 @@ class Navigation implements NavigationPort {
         glyph: AppGlyphs.requests,
         label: PageLabel.requests,
         builder: (_) => const RequestsView(),
-        modes: capturing
-            ? [NavigationItemMode.desktop, NavigationItemMode.mobile]
-            : [NavigationItemMode.desktop, NavigationItemMode.moreFull],
+        modes: [NavigationItemMode.desktop, NavigationItemMode.mobile],
       ),
       NavigationItem(
         glyph: AppGlyphs.profiles,
