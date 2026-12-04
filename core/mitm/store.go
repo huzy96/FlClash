@@ -80,6 +80,11 @@ type Exchange struct {
 	Route           *Route              `json:"route,omitempty"`
 	AppInfo         *App                `json:"app,omitempty"`
 
+	// revision is the Store version at the exchange's last change. It is the
+	// cursor the request list sends back as `since`: a poll must hear about an
+	// exchange completed after the last page even when its id is smaller than
+	// the version counter.
+	revision     int
 	requestBody  []byte
 	responseBody []byte
 }
@@ -217,13 +222,14 @@ func (s *Store) Add(x *Exchange) int {
 	if x.ResponseTrailer == nil {
 		x.ResponseTrailer = map[string][]string{}
 	}
+	s.version++
+	x.revision = s.version
 	s.entries[x.ID] = x
 	s.order = append(s.order, x.ID)
 	for len(s.order) > s.limit {
 		delete(s.entries, s.order[0])
 		s.order = s.order[1:]
 	}
-	s.version++
 	return x.ID
 }
 
@@ -241,6 +247,7 @@ func (s *Store) Complete(id int, finish func(*Exchange)) {
 	x.Pending = false
 	x.Duration = int(time.Since(x.Start).Milliseconds())
 	s.version++
+	x.revision = s.version
 }
 
 func (s *Store) Get(id int) *Exchange {
@@ -270,11 +277,15 @@ func (s *Store) Query(before, since *int, limit int) QueryPage {
 	if before != nil {
 		upper = sort.Search(len(s.order), func(i int) bool { return s.order[i] >= *before })
 	}
-	lower := 0
-	if since != nil {
-		lower = sort.Search(len(s.order), func(i int) bool { return s.order[i] > *since })
+	// `since` is a Store version, not an id: an exchange edited after the last
+	// page must be sent again even when its id is lower than that version.
+	ids := make([]int, 0, upper)
+	for _, id := range s.order[:upper] {
+		x := s.entries[id]
+		if x != nil && (since == nil || x.revision > *since) {
+			ids = append(ids, id)
+		}
 	}
-	ids := s.order[lower:upper]
 	for i := len(ids) - 1; i >= 0 && len(page.Exchanges) < limit; i-- {
 		if x := s.entries[ids[i]]; x != nil {
 			page.Exchanges = append(page.Exchanges, x.summary())

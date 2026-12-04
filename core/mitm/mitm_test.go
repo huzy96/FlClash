@@ -182,3 +182,32 @@ func TestStoreCaptureAndQuery(t *testing.T) {
 		t.Fatal("capture did not stop")
 	}
 }
+
+// The request list sends back QueryPage.Version as `since`, so a later poll
+// must receive an exchange that was added or completed after that version -
+// even though its id is lower than the version counter.
+func TestQuerySinceTracksChangesNotIDs(t *testing.T) {
+	s := NewStore()
+	s.SetCapture(true)
+	firstID := s.Add(&Exchange{Method: "GET", URL: "https://a.test/1"})
+	first := s.Query(nil, nil, 64)
+	since := first.Version
+
+	secondID := s.Add(&Exchange{Method: "GET", URL: "https://a.test/2"})
+	page := s.Query(nil, &since, 64)
+	if len(page.Exchanges) != 1 || page.Exchanges[0].ID != secondID {
+		t.Fatalf("after add, changes since %d = %+v, want id %d", since, page.Exchanges, secondID)
+	}
+
+	s.Complete(firstID, func(*Exchange) {})
+	page = s.Query(nil, &since, 64)
+	if len(page.Exchanges) != 2 {
+		t.Fatalf("after complete, changes since %d = %+v, want both ids", since, page.Exchanges)
+	}
+	if page.Exchanges[0].ID != secondID || page.Exchanges[1].ID != firstID {
+		t.Fatalf("completed page order = %+v", page.Exchanges)
+	}
+	if got := s.Query(nil, &page.Version, 64); len(got.Exchanges) != 0 {
+		t.Fatalf("unchanged query = %+v, want empty", got.Exchanges)
+	}
+}
