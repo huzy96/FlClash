@@ -2870,6 +2870,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get localProxies => 'Локальные прокси';
 
   @override
+  String get allNodes => 'Все узлы';
+
+  @override
+  String get localNodes => 'Локальные узлы';
+
+  @override
+  String get customStrategies => 'Пользовательские стратегии';
+
+  @override
   String get customIssueEmptyName => 'Имя не задано';
 
   @override

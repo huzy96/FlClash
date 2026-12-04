@@ -27,8 +27,11 @@ class ProxiesListView extends ConsumerStatefulWidget {
   ConsumerState<ProxiesListView> createState() => _ProxiesListViewState();
 }
 
-class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
+class _ProxiesListViewState extends ConsumerState<ProxiesListView>
+    with TickerProviderStateMixin {
   late final ScrollController _controller;
+  late final AnimationController _allNodesFold;
+  late final AnimationController _strategiesFold;
   int _columns = 1;
   int _groupColumns = 1;
   double _gap = 0;
@@ -37,12 +40,38 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
   void initState() {
     super.initState();
     _controller = sheetScrollController(context);
+    _allNodesFold = AnimationController(vsync: this, value: 1);
+    _strategiesFold = AnimationController(vsync: this, value: 0);
+    for (final controller in [_allNodesFold, _strategiesFold]) {
+      controller.addStatusListener((_) => setState(() {}));
+    }
   }
 
   @override
   void dispose() {
+    _allNodesFold.dispose();
+    _strategiesFold.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  bool get _allNodesExpanded => _allNodesFold.value > 0;
+  bool get _strategiesExpanded => _strategiesFold.value > 0;
+
+  void _toggleAllNodes() {
+    UnfoldMotion.run(
+      _allNodesFold,
+      open: !_allNodesExpanded,
+      animate: !context.disableAnimations,
+    );
+  }
+
+  void _toggleStrategies() {
+    UnfoldMotion.run(
+      _strategiesFold,
+      open: !_strategiesExpanded,
+      animate: !context.disableAnimations,
+    );
   }
 
   void _handleChange(String groupName) {
@@ -58,10 +87,15 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
 
   GroupOffsets _getGroupOffsets() {
     final state = ref.read(proxiesListStateProvider);
+    final groups = _strategiesExpanded
+        ? state.groups
+        : state.groups
+            .where((group) => group.type == GroupType.Selector)
+            .toList();
     final offsets = <double>[];
     final rowExtent = getRowExtent(state.proxyCardType);
     final columnOffsets = List.filled(_groupColumns, 0.0);
-    for (final (index, group) in state.groups.indexed) {
+    for (final (index, group) in groups.indexed) {
       final column = index % _groupColumns;
       offsets.add(columnOffsets[column]);
       columnOffsets[column] += listHeaderHeight + _gap;
@@ -70,7 +104,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
         columnOffsets[column] += _rowsExtent(rowCount, rowExtent);
       }
     }
-    return GroupOffsets(state.groups, offsets);
+    return GroupOffsets(groups, offsets);
   }
 
   double _getGroupOffset(String groupName) {
@@ -224,38 +258,35 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                     ),
                     SliverPadding(
                       padding: EdgeInsets.symmetric(horizontal: margin),
-                      sliver: groupColumns == 1
-                          ? SliverMainAxisGroup(
-                              slivers: groups.map(buildGroup).toList(),
-                            )
-                          : SliverCrossAxisGroup(
-                              slivers: [
-                                for (
-                                  var column = 0;
-                                  column < groupColumns;
-                                  column++
-                                ) ...[
-                                  if (column > 0)
-                                    SliverConstrainedCrossAxis(
-                                      maxExtent: gap,
-                                      sliver: const SliverToBoxAdapter(),
-                                    ),
-                                  SliverCrossAxisExpanded(
-                                    flex: 1,
-                                    sliver: SliverMainAxisGroup(
-                                      slivers: [
-                                        for (
-                                          var index = column;
-                                          index < groups.length;
-                                          index += groupColumns
-                                        )
-                                          buildGroup(groups[index]),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
+                      sliver: _AllNodesSliver(
+                        groups: groups,
+                        columns: getProxiesColumns(
+                          max(width - _headerInset * 2, 0),
+                          proxiesLayout,
+                        ),
+                        cardType: cardType,
+                        unfold: _allNodesFold,
+                        isExpand: _allNodesExpanded,
+                        unfolded: _allNodesFold.isCompleted,
+                        onToggle: _toggleAllNodes,
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.only(
+                        left: margin,
+                        right: margin,
+                        top: gap,
+                      ),
+                      sliver: _CustomStrategiesSliver(
+                        groups: groups,
+                        groupColumns: groupColumns,
+                        gap: gap,
+                        buildGroup: buildGroup,
+                        unfold: _strategiesFold,
+                        isExpand: _strategiesExpanded,
+                        unfolded: _strategiesFold.isCompleted,
+                        onToggle: _toggleStrategies,
+                      ),
                     ),
                     SliverToBoxAdapter(
                       child: SizedBox(height: 16 + context.bottomInset),
@@ -847,6 +878,567 @@ class _GroupActions extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A single source bucket: its provider name ('' for local nodes) and the
+/// distinct nodes that came from it.
+typedef _NodeSource = ({String name, List<Proxy> proxies});
+
+/// Built-in adapters and nested proxy groups are selectable entries but not
+/// nodes from a subscription or the local proxy list.
+bool _isPlainNode(Proxy proxy) {
+  final normalized = proxy.type.toLowerCase().replaceAll('-', '');
+  if (GroupType.values.any(
+    (type) =>
+        type.name.toLowerCase() == normalized ||
+        type.value.toLowerCase().replaceAll('-', '') == normalized,
+  )) {
+    return false;
+  }
+  return !_builtInProxyTypes.any((type) => type.toLowerCase() == normalized);
+}
+
+const _builtInProxyTypes = {
+  'Direct',
+  'Reject',
+  'RejectDrop',
+  'Pass',
+  'PassRule',
+  'Rematch',
+  'Compatible',
+  'Dns',
+};
+
+/// Collects every node in the current view, deduplicated by name and grouped
+/// by provider, with local nodes last. This is a read-only roll-up: none of its
+/// nodes carries a group name, so it cannot change any group's selection.
+List<_NodeSource> _nodesBySource(List<Group> groups) {
+  final byProvider = <String, List<Proxy>>{};
+  final seen = <String>{};
+  for (final group in groups) {
+    for (final proxy in group.all) {
+      if (!_isPlainNode(proxy) || !seen.add(proxy.name)) continue;
+      final provider = proxy.providerName ?? '';
+      byProvider.putIfAbsent(provider, () => []).add(proxy);
+    }
+  }
+  final sources = <_NodeSource>[
+    for (final entry in byProvider.entries)
+      if (entry.key.isNotEmpty) (name: entry.key, proxies: entry.value),
+  ];
+  final local = byProvider[''];
+  if (local != null && local.isNotEmpty) {
+    sources.add((name: '', proxies: local));
+  }
+  return sources;
+}
+
+/// The read-only "all nodes" section. Its row shares the strategy group
+/// header style and it is a sibling of "custom strategies": the sources here
+/// and the strategy groups there sit at the same level.
+class _AllNodesSliver extends StatelessWidget {
+  const _AllNodesSliver({
+    required this.groups,
+    required this.columns,
+    required this.cardType,
+    required this.unfold,
+    required this.isExpand,
+    required this.unfolded,
+    required this.onToggle,
+  });
+
+  final List<Group> groups;
+  final int columns;
+  final ProxyCardType cardType;
+  final Animation<double> unfold;
+  final bool isExpand;
+  final bool unfolded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = _nodesBySource(groups);
+    final total = sources.fold<int>(
+      0,
+      (sum, source) => sum + source.proxies.length,
+    );
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: listHeaderHeight,
+            child: _SectionHeader(
+              label: context.appLocalizations.allNodes,
+              detail: '$total',
+              icon: AppGlyphs.nodeGroup,
+              isExpand: isExpand,
+              unfolded: unfolded,
+              unfold: unfold,
+              onToggle: onToggle,
+            ),
+          ),
+        ),
+        if (!unfold.isDismissed) ...[
+          if (sources.isEmpty)
+            SliverToBoxAdapter(
+              child: _AllNodesEmpty(colorScheme: context.colorScheme),
+            )
+          else
+            for (final source in sources)
+              _SourceSliver(
+                key: ValueKey(source.name),
+                source: source,
+                columns: columns,
+                cardType: cardType,
+              ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A section row that mirrors [ListHeader]'s surface, icon, title and chevron
+/// without belonging to any strategy group.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.label,
+    required this.detail,
+    required this.icon,
+    required this.isExpand,
+    required this.unfolded,
+    required this.unfold,
+    required this.onToggle,
+  });
+
+  final String label;
+  final String detail;
+  final Glyph icon;
+  final bool isExpand;
+  final bool unfolded;
+  final Animation<double> unfold;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final level = context.raisedSurfaceLevel;
+    final radius = AppCorner.xl.ap(context);
+    final card = Card(
+      enterActionsOnRight: true,
+      enterAnimated: false,
+      radius: radius - _headerButtonInset,
+      fill: const Color(0x00000000),
+      onPressed: () => onToggle(),
+      child: Padding(
+        padding: const EdgeInsets.all(_headerInset - _headerButtonInset),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Row(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(left: 2, right: 10),
+                    child: IconTheme.merge(
+                      data: IconThemeData(size: 20, color: colorScheme.primary),
+                      child: GlyphIcon(icon, fill: 1),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.callout.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    detail,
+                    style: AppTextStyle.caption1
+                        .of(context, emphasized: true)
+                        .toLight,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            ElasticPress(
+              child: IconButton(
+                tooltip: isExpand
+                    ? context.appLocalizations.showLess
+                    : context.appLocalizations.showMore,
+                onPressed: onToggle,
+                icon: RotationTransition(
+                  turns: unfold.drive(UnfoldMotion.chevronTurns),
+                  child: const GlyphIcon(Glyphs.caretDown, fill: 1),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: level.colorOf(colorScheme),
+        shape: AppShape.vertical(top: radius, bottom: radius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(_headerButtonInset),
+        child: SurfaceScope(
+          level: SurfaceLevel.values[level.index - 1],
+          child: card,
+        ),
+      ),
+    );
+  }
+}
+
+/// The sibling of "all nodes" that holds the strategy groups. Closed shows
+/// only selectors, the user-facing choices; open also shows the URL-test and
+/// other derived groups they draw from.
+class _CustomStrategiesSliver extends StatelessWidget {
+  const _CustomStrategiesSliver({
+    required this.groups,
+    required this.groupColumns,
+    required this.gap,
+    required this.buildGroup,
+    required this.unfold,
+    required this.isExpand,
+    required this.unfolded,
+    required this.onToggle,
+  });
+
+  final List<Group> groups;
+  final int groupColumns;
+  final double gap;
+  final Widget Function(Group group) buildGroup;
+  final Animation<double> unfold;
+  final bool isExpand;
+  final bool unfolded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = isExpand
+        ? groups
+        : groups.where((group) => group.type == GroupType.Selector).toList();
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: listHeaderHeight,
+            child: _SectionHeader(
+              label: context.appLocalizations.customStrategies,
+              detail: '${shown.length}',
+              icon: AppGlyphs.layers,
+              isExpand: isExpand,
+              unfolded: unfolded,
+              unfold: unfold,
+              onToggle: onToggle,
+            ),
+          ),
+        ),
+        if (shown.isEmpty)
+          SliverToBoxAdapter(
+            child: _AllNodesEmpty(colorScheme: context.colorScheme),
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.only(top: gap),
+            sliver: groupColumns == 1
+                ? SliverMainAxisGroup(slivers: shown.map(buildGroup).toList())
+                : SliverCrossAxisGroup(
+                    slivers: [
+                      for (var column = 0; column < groupColumns; column++) ...[
+                        if (column > 0)
+                          SliverConstrainedCrossAxis(
+                            maxExtent: gap,
+                            sliver: const SliverToBoxAdapter(),
+                          ),
+                        SliverCrossAxisExpanded(
+                          flex: 1,
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              for (
+                                var index = column;
+                                index < shown.length;
+                                index += groupColumns
+                              )
+                                buildGroup(shown[index]),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One provider (or the local bucket) of the roll-up. Each source owns its own
+/// fold motion, matching how a real group unfolds, but its cards stay read-only.
+class _SourceSliver extends ConsumerStatefulWidget {
+  const _SourceSliver({
+    super.key,
+    required this.source,
+    required this.columns,
+    required this.cardType,
+  });
+
+  final _NodeSource source;
+  final int columns;
+  final ProxyCardType cardType;
+
+  @override
+  ConsumerState<_SourceSliver> createState() => _SourceSliverState();
+}
+
+class _SourceSliverState extends ConsumerState<_SourceSliver>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, value: 1);
+  Widget? _rows;
+  (double, double)? _rowsShape;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener((_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _isExpand => _controller.value > 0;
+
+  void _onToggle() {
+    UnfoldMotion.run(
+      _controller,
+      open: !_isExpand,
+      animate: !context.disableAnimations,
+    );
+  }
+
+  Widget _buildRows(double extent, double unfoldingExtent, int count) {
+    final proxies = widget.source.proxies;
+    final columns = widget.columns;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: _headerInset),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: proxyGridSpacing,
+          mainAxisExtent: extent,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (_, index) {
+            final row = index ~/ columns;
+            return UnfoldRow(
+              key: ValueKey(proxies[index].name),
+              motion: _controller,
+              buildAfter: row < count
+                  ? max(0.0, 1 - (row + 1) * extent / unfoldingExtent)
+                  : min(0.6 + 0.1 * (row - count), 0.95),
+              builder: (_) => _ReadOnlyNodeCard(
+                proxy: proxies[index],
+                type: widget.cardType,
+              ),
+            );
+          },
+          childCount: proxies.length,
+          addAutomaticKeepAlives: false,
+          findChildIndexCallback: proxyIndexFinder(proxies),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final proxies = widget.source.proxies;
+    final extent = getRowExtent(widget.cardType);
+    final columns = widget.columns;
+    final rowCount = (proxies.length + columns - 1) ~/ columns;
+    final visible = min(
+      rowCount.toDouble(),
+      MediaQuery.sizeOf(context).height / extent,
+    );
+    final count = min(rowCount, visible.floor() + 1);
+    final unfoldingExtent =
+        count * extent + (count == rowCount ? _lastRowGrowth : 0);
+
+    Widget? rows;
+    if (!_controller.isDismissed && proxies.isNotEmpty) {
+      if (_rows == null || _rowsShape != (extent, unfoldingExtent)) {
+        _rows = _buildRows(extent, unfoldingExtent, count);
+        _rowsShape = (extent, unfoldingExtent);
+      }
+      rows = UnfoldSliver(
+        motion: _controller,
+        unfoldingExtent: unfoldingExtent,
+        reach: AppCorner.xl.ap(context),
+        decoration: ShapeDecoration(
+          color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+          shape: AppShape.vertical(
+            top: AppCorner.none,
+            bottom: AppCorner.xl.ap(context),
+          ),
+        ),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            _rows!,
+            const SliverToBoxAdapter(child: SizedBox(height: _lastRowGrowth)),
+          ],
+        ),
+      );
+    } else {
+      _rows = null;
+    }
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: _SourceTitle(
+            name: widget.source.name,
+            count: proxies.length,
+            unfold: _controller,
+            onToggle: _onToggle,
+          ),
+        ),
+        ?rows,
+      ],
+    );
+  }
+}
+
+class _SourceTitle extends StatelessWidget {
+  const _SourceTitle({
+    required this.name,
+    required this.count,
+    required this.unfold,
+    required this.onToggle,
+  });
+
+  final String name;
+  final int count;
+  final Animation<double> unfold;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = name.isEmpty ? context.appLocalizations.localNodes : name;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_headerInset, 6, _headerInset, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: EmojiText(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.subheadline.of(context, emphasized: true),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count',
+            style: AppTextStyle.caption1.of(context, emphasized: true).toLight,
+          ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onToggle,
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: Center(
+                child: RotationTransition(
+                  turns: unfold.drive(UnfoldMotion.chevronTurns),
+                  child: const GlyphIcon(Glyphs.caretDown, fill: 1),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AllNodesEmpty extends StatelessWidget {
+  const _AllNodesEmpty({required this.colorScheme});
+
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        vertical: 20,
+        horizontal: _headerInset,
+      ),
+      child: Text(
+        context.appLocalizations.nullTip(context.appLocalizations.proxies),
+        style: AppTextStyle.footnote
+            .of(context)
+            .copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+/// A node tile with no gesture or context menu at all. It deliberately omits
+/// `groupName`, so it cannot feed a selection into any real group.
+class _ReadOnlyNodeCard extends StatelessWidget {
+  const _ReadOnlyNodeCard({required this.proxy, required this.type});
+
+  final Proxy proxy;
+  final ProxyCardType type;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+        shape: AppShape.all(AppCorner.lg.ap(context)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            EmojiText(
+              proxy.name,
+              maxLines: type == ProxyCardType.compact ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.subheadline.of(context),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              proxy.type,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.footnote.of(context).copyWith(
+                color: colorScheme.onSurface.opacity80,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

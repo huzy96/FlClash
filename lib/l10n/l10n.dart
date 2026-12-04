@@ -5202,6 +5202,24 @@ abstract class AppLocalizations {
   /// **'Local proxies'**
   String get localProxies;
 
+  /// No description provided for @allNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'All nodes'**
+  String get allNodes;
+
+  /// No description provided for @localNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Local nodes'**
+  String get localNodes;
+
+  /// No description provided for @customStrategies.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom strategies'**
+  String get customStrategies;
+
   /// No description provided for @customIssueEmptyName.
   ///
   /// In en, this message translates to:

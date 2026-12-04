@@ -2709,6 +2709,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get localProxies => '本地代理';
 
   @override
+  String get allNodes => '所有节点';
+
+  @override
+  String get localNodes => '本地节点';
+
+  @override
+  String get customStrategies => '自定义策略';
+
+  @override
   String get customIssueEmptyName => '名称为空';
 
   @override

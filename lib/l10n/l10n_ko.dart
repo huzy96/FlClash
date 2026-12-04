@@ -2782,6 +2782,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get localProxies => '로컬 프록시';
 
   @override
+  String get allNodes => '모든 노드';
+
+  @override
+  String get localNodes => '로컬 노드';
+
+  @override
+  String get customStrategies => '사용자 정의 전략';
+
+  @override
   String get customIssueEmptyName => '이름이 비어 있습니다';
 
   @override

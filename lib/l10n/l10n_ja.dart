@@ -2733,6 +2733,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get localProxies => 'ローカルプロキシ';
 
   @override
+  String get allNodes => 'すべてのノード';
+
+  @override
+  String get localNodes => 'ローカルノード';
+
+  @override
+  String get customStrategies => 'カスタム戦略';
+
+  @override
   String get customIssueEmptyName => '名前が空です';
 
   @override

@@ -2894,6 +2894,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get localProxies => 'Proxys locaux';
 
   @override
+  String get allNodes => 'Tous les nœuds';
+
+  @override
+  String get localNodes => 'Nœuds locaux';
+
+  @override
+  String get customStrategies => 'Stratégies personnalisées';
+
+  @override
   String get customIssueEmptyName => 'Le nom est vide';
 
   @override
