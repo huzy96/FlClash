@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
 
 class SystemDnsRecord {
@@ -73,7 +72,6 @@ Future<void> restoreLegacySystemDns({
     if (record == null) {
       return;
     }
-    await (port ?? macOS)?.writeDnsServers(record.service, record.servers);
     await store.clear();
   } catch (error) {
     commonPrint.log(

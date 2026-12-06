@@ -1,5 +1,7 @@
 # Commands
 
+> Android-only branch. Rust, Helper, desktop targets, and the `frb`/`rust-check` commands below no longer exist; only the Android paths and the Go core steps apply.
+
 `make` is the entry point on macOS and Linux: `make help` lists every target with its variables, generated from the
 `##` comments in the `Makefile`, and `test/tool/makefile_test.dart` keeps the two in step. Each target only calls the
 command this file documents, so the logic stays in `tool/`; `make doctor` names a missing toolchain, `make check` is

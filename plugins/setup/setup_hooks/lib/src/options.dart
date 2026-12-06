@@ -14,8 +14,6 @@ class BuildConfig {
     required this.coreDir,
     required this.coreName,
     required this.outputDir,
-    required this.helperDir,
-    required this.helperName,
   });
 
   final String tags;
@@ -24,8 +22,6 @@ class BuildConfig {
   final String coreDir;
   final String coreName;
   final String outputDir;
-  final String helperDir;
-  final String helperName;
 
   static const _defaults = BuildConfig(
     tags: 'with_gvisor',
@@ -34,8 +30,6 @@ class BuildConfig {
     coreDir: 'core',
     coreName: 'FlClashCore',
     outputDir: 'libclash',
-    helperDir: 'services/helper',
-    helperName: 'FlClashHelperService',
   );
 
   static BuildConfig load({required String rootDir}) {
@@ -53,8 +47,6 @@ class BuildConfig {
       coreDir: yaml['core_dir'] as String? ?? _defaults.coreDir,
       coreName: yaml['core_name'] as String? ?? _defaults.coreName,
       outputDir: yaml['output_dir'] as String? ?? _defaults.outputDir,
-      helperDir: yaml['helper_dir'] as String? ?? _defaults.helperDir,
-      helperName: yaml['helper_name'] as String? ?? _defaults.helperName,
     );
   }
 
@@ -65,7 +57,5 @@ class BuildConfig {
     'core_dir': coreDir,
     'core_name': coreName,
     'output_dir': outputDir,
-    'helper_dir': helperDir,
-    'helper_name': helperName,
   };
 }

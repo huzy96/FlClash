@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/lifecycle.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';

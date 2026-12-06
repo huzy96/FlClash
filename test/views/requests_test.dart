@@ -6,7 +6,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -107,7 +106,6 @@ void main() {
     WidgetTester tester, {
     Size size = _tableSize,
     Future<List<TrackerInfo>> Function()? connectionsReader,
-    bool hotKeys = false,
   }) async {
     container.read(viewSizeProvider.notifier).update((_) => size);
     tester.view.physicalSize = size;
@@ -119,16 +117,7 @@ void main() {
       child: RequestsView(connectionsReader: connectionsReader),
     );
     await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: hotKeys
-            ? HotKeyManager(
-                registerHotKeys: ({required specs}) => const [],
-                hotKeyEventSource: () => const Stream.empty(),
-                child: app,
-              )
-            : app,
-      ),
+      UncontrolledProviderScope(container: container, child: app),
     );
     await tester.pump();
     await tester.pump();
@@ -487,43 +476,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(selectedRows(tester), isEmpty);
     expect(empty, findsOneWidget);
-
-    await teardownView(tester);
-  });
-
-  testWidgets('a desktop page too narrow for the pane shows the row it selects '
-      'in a side sheet, until Esc closes it as it does any sheet', (
-    tester,
-  ) async {
-    seedRequests([
-      _tracker(id: 'a', host: 'alpha.test'),
-      _tracker(id: 'b', host: 'beta.test'),
-    ]);
-
-    await pumpRequests(tester, size: _sheetSize, hotKeys: true);
-    await tester.tap(targetOf('alpha.test'));
-    await tester.pumpAndSettle();
-
-    final sheet = find.byType(TrackerInfoDetailSheet);
-    expect(sheet, findsOneWidget);
-    expect(
-      tester
-          .widget<TrackerInfoHeader>(
-            find.descendant(
-              of: sheet,
-              matching: find.byType(TrackerInfoHeader),
-            ),
-          )
-          .trackerInfo
-          .id,
-      'a',
-    );
-    expect(selectedRows(tester), ['a']);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(sheet, findsNothing);
-    expect(selectedRows(tester), isEmpty);
 
     await teardownView(tester);
   });

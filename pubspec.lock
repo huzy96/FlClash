@@ -73,14 +73,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "5.0.0"
-  build_cli_annotations:
-    dependency: transitive
-    description:
-      name: build_cli_annotations
-      sha256: e563c2e01de8974566a1998410d3f6f03521788160a02503b0b1f1a46c7b3d95
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "2.1.1"
   build_config:
     dependency: transitive
     description:
@@ -420,6 +412,14 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.5.0"
+  flutter_js:
+    dependency: "direct main"
+    description:
+      name: flutter_js
+      sha256: "046428059ac7bef71e305dc35fc24be933b684684a43e83eab7ebd0dc407ad85"
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.8.7"
   flutter_lints:
     dependency: "direct dev"
     description:
@@ -449,22 +449,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.5.0"
-  flutter_rust_bridge:
-    dependency: transitive
-    description:
-      name: flutter_rust_bridge
-      sha256: ec69331e2335ab4d456c0a9fc700892c2c85b72b9c0cb39df3ecfe8833d5d5c8
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "2.13.0"
-  flutter_rust_bridge_hooks:
-    dependency: transitive
-    description:
-      name: flutter_rust_bridge_hooks
-      sha256: "19900fbcaa8ddc2a4f1b13994ef34393eda129ebccc59ceb887a8fd2cf5def3e"
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "2.13.0"
   flutter_svg:
     dependency: "direct main"
     description:
@@ -787,14 +771,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "0.19.3"
-  native_toolchain_rust:
-    dependency: transitive
-    description:
-      name: native_toolchain_rust
-      sha256: "8469a0e32a47a5c84b7fd300de9fd0e8082aac76c37922986324f5082a58350d"
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "1.0.6"
   node_preamble:
     dependency: transitive
     description:
@@ -1018,13 +994,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "4.0.10"
-  rust_api:
-    dependency: "direct main"
-    description:
-      path: "plugins/rust_api"
-      relative: true
-    source: path
-    version: "0.0.1"
   rxdart:
     dependency: transitive
     description:
@@ -1292,6 +1261,14 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "1.4.1"
+  sync_http:
+    dependency: transitive
+    description:
+      name: sync_http
+      sha256: c98e5af8b82c620279a77463f3559eddd61017cc1c6502b57b62a07fff84b221
+      url: "https://pub.flutter-io.cn"
+    source: hosted
+    version: "0.3.2"
   synchronized:
     dependency: transitive
     description:
@@ -1332,14 +1309,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "0.6.20"
-  toml:
-    dependency: transitive
-    description:
-      name: toml
-      sha256: "35a35f782228656a2af31e8c73d1353cc4ef3d683fd68af1111b44631879c05e"
-      url: "https://pub.flutter-io.cn"
-    source: hosted
-    version: "0.18.0"
   typed_data:
     dependency: transitive
     description:

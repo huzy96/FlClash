@@ -4,14 +4,12 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/macos_update.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show PlatformException;
-import 'package:path/path.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 sealed class UpdateDownload {
@@ -36,23 +34,8 @@ final class UpdateReady extends UpdateDownload {
 }
 
 @visibleForTesting
-SelfUpdateAsset? Function() resolveSelfUpdateAsset = () => selfUpdateAssetFor(
-  Abi.current(),
-  replaceable: system.isWindows
-      ? isInstalledWindowsBuild
-      : macosAppUpdate?.canReplace ?? false,
-);
-
-final MacosAppUpdate? macosAppUpdate = switch (system.isMacOS
-    ? appBundleOf(Platform.resolvedExecutable)
-    : null) {
-  final bundle? => MacosAppUpdate(bundle),
-  null => null,
-};
-
-Future<String> get macosInstallFailurePath async {
-  return join(await appPath.updateDirPath, 'install-failed');
-}
+SelfUpdateAsset? Function() resolveSelfUpdateAsset = () =>
+    selfUpdateAssetFor(Abi.current(), replaceable: false);
 
 SelfUpdateAsset? get selfUpdateAsset => resolveSelfUpdateAsset();
 
@@ -123,14 +106,4 @@ Future<void> clearUpdateDownloads() async {
       logLevel: LogLevel.warning,
     );
   }
-}
-
-// Inno Setup writes unins000.exe beside the app; the portable zip has none.
-bool get isInstalledWindowsBuild {
-  return File(join(appPath.executableDirPath, 'unins000.exe')).existsSync();
-}
-
-// inno_setup.iss waits for `updatefrom` to exit, then relaunches the app.
-String windowsUpdateArguments(int pid) {
-  return '/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /updatefrom=$pid';
 }

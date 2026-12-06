@@ -62,6 +62,7 @@ enum CoreMethod {
   mitmQuery('mitm.query'),
   mitmExchange('mitm.exchange'),
   mitmBody('mitm.body'),
+  mitmTranscodeCharset('mitm.transcodeCharset'),
 
   /// The envelope of the Core's event batches, never called.
   message('message');

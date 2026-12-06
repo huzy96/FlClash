@@ -98,6 +98,7 @@ abstract class Metadata with _$Metadata {
     @Default('') String destinationIP,
     @Default('') String destinationPort,
     @Default('') String host,
+
     /// The domain the Core sniffed for rule matching. mihomo routes on this
     /// instead of [host] when it is set, so the UI must show the same host.
     @JsonKey(name: 'sniffHost') @Default('') String sniffHost,

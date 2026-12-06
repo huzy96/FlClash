@@ -247,6 +247,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	mitmQueryMethod:               withArguments(handleMitmQuery),
 	mitmExchangeMethod:            withArguments(handleMitmExchange),
 	mitmBodyMethod:                withArguments(handleMitmBody),
+	mitmTranscodeCharsetMethod:    withArguments(handleMitmTranscodeCharset),
 }
 
 func watchRouteHandler(call *MethodCall) (any, error) {

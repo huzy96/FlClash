@@ -105,24 +105,17 @@ adb shell am start -a com.follow.clash.action.TOGGLE
 ## Build from source
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 (release builds use 3.50.1),
-[Go](https://go.dev/dl/) 1.27 and [Rust](https://rustup.rs/) installed through rustup. Each platform builds on its own
-host, except Android, which builds anywhere.
+[Go](https://go.dev/dl/) 1.27, and an Android SDK with the NDK. This branch targets Android only.
 
 ```bash
 git clone --recursive https://github.com/chen08209/FlClash.git
 cd FlClash
 flutter pub get
-dart run tool/package.dart android   # or windows, macos, linux
+sh tool/install_apk.sh          # builds an arm64 APK and installs it over USB
 ```
 
-Packages land in `dist/`. The Go core and the Rust libraries are compiled as part of the Flutter build.
-
-| Platform | Also needed |
-| --- | --- |
-| Android | Android SDK with the NDK. Add `--arch arm64` to build a single ABI. |
-| Windows | GCC (MinGW-w64) for the core and [Inno Setup](https://jrsoftware.org/isinfo.php) 6 for the installer. |
-| macOS | Xcode and Node.js. The script installs `appdmg` through npm. |
-| Linux | Debian or Ubuntu. The script installs the build packages with apt and downloads `appimagetool`. |
+Packages land in `dist/`. The Go core is compiled as part of the Android build.
+Add `--arch arm64` to `dart run tool/package.dart android` to build a single ABI.
 
 Run `dart run tool/package.dart --help` for the remaining options, such as `--targets` to build only some package formats or `--dry-run` to list the files a run would write.
 

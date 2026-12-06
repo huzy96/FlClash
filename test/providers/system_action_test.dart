@@ -1,17 +1,11 @@
 import 'dart:async';
-import 'dart:ui' show Brightness, Color;
 
-import 'package:fl_clash/common/app_ports.dart';
-import 'package:fl_clash/common/preferences.dart';
-import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/actions/system_exit.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
-
-import '../helpers/preferences.dart';
 
 class TestSystemAction extends SystemAction {
   final List<String> calls = [];
@@ -34,9 +28,6 @@ class TestSystemAction extends SystemAction {
   }
 
   @override
-  Future<void> closeWindow() async => calls.add('window');
-
-  @override
   Future<void> closeCore() async {
     calls.add('core');
     final gate = closeCoreGate;
@@ -49,57 +40,13 @@ class TestSystemAction extends SystemAction {
   Future<void> exitApplication() async => calls.add('exit');
 }
 
-class _PersistenceSystemAction extends SystemAction {
-  Future<void> persist() => savePreferences();
-}
-
-class _GeometryWindowPort implements WindowPort {
-  final WindowProps geometry;
-  final Error? error;
-
-  _GeometryWindowPort(this.geometry, {this.error});
-
-  @override
-  Future<WindowProps?> captureNormalGeometry(WindowProps current) async {
-    final failure = error;
-    if (failure != null) {
-      throw failure;
-    }
-    return geometry;
-  }
-
-  @override
-  Future<double?> setBlur({
-    required bool enabled,
-    required Brightness brightness,
-    required Color tint,
-  }) async => null;
-
-  @override
-  Future<void> close() async {}
-
-  @override
-  void forceExit() {}
-
-  @override
-  Future<void> hide() async {}
-
-  @override
-  Future<void> toggle() async {}
-
-  @override
-  Future<void> show() async {}
-}
-
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   test('coalesces repeated exit requests and runs cleanup once', () async {
     final closeCoreCompleter = Completer<void>();
     final calls = <String>[];
     final coordinator = SystemExitCoordinator(
       watchdogDuration: const Duration(hours: 1),
-      closeWindow: () async => calls.add('window'),
+      closeWindow: () async {},
       closeCore: () async {
         calls.add('core');
         await closeCoreCompleter.future;
@@ -114,12 +61,12 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(identical(first, second), isTrue);
-    expect(calls, ['cleanup', 'window', 'core']);
+    expect(calls, ['cleanup', 'core']);
 
     closeCoreCompleter.complete();
     await Future.wait([first, second]);
 
-    expect(calls, ['cleanup', 'window', 'core', 'exit']);
+    expect(calls, ['cleanup', 'core', 'exit']);
   });
 
   test('watchdog and normal completion share one application exit', () async {
@@ -141,11 +88,11 @@ void main() {
     expect(exitCount, 1);
   });
 
-  test('cleanup failure does not skip window or Core shutdown', () async {
+  test('cleanup failure does not skip Core shutdown', () async {
     final calls = <String>[];
     final coordinator = SystemExitCoordinator(
       watchdogDuration: const Duration(hours: 1),
-      closeWindow: () async => calls.add('window'),
+      closeWindow: () async {},
       closeCore: () async => calls.add('core'),
       exitApplication: () async => calls.add('exit'),
     );
@@ -160,7 +107,7 @@ void main() {
       throwsStateError,
     );
 
-    expect(calls, ['cleanup', 'window', 'core', 'exit']);
+    expect(calls, ['cleanup', 'core', 'exit']);
   });
 
   group('SystemAction exit orchestration', () {
@@ -186,10 +133,10 @@ void main() {
 
     SystemAction notifier() => container.read(systemActionProvider.notifier);
 
-    test('runs cleanup, window, Core and application exit in order', () async {
+    test('runs cleanup, Core and application exit in order', () async {
       await notifier().handleExit();
 
-      expect(action.calls, ['cleanup', 'window', 'core', 'exit']);
+      expect(action.calls, ['cleanup', 'core', 'exit']);
       expect(action.cleanupNeedSave, [true]);
     });
 
@@ -206,12 +153,12 @@ void main() {
       final second = notifier().handleExit(true);
       await Future<void>.delayed(Duration.zero);
 
-      expect(action.calls, ['cleanup', 'window', 'core']);
+      expect(action.calls, ['cleanup', 'core']);
 
       action.closeCoreGate!.complete();
       await Future.wait([first, second]);
 
-      expect(action.calls, ['cleanup', 'window', 'core', 'exit']);
+      expect(action.calls, ['cleanup', 'core', 'exit']);
       expect(action.cleanupNeedSave, [true]);
     });
 
@@ -219,7 +166,7 @@ void main() {
       await notifier().handleExit();
       await notifier().handleExit();
 
-      expect(action.calls, ['cleanup', 'window', 'core', 'exit']);
+      expect(action.calls, ['cleanup', 'core', 'exit']);
     });
 
     test(
@@ -231,7 +178,7 @@ void main() {
         final operation = notifier().handleExit();
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(action.calls, ['cleanup', 'window', 'core', 'exit']);
+        expect(action.calls, ['cleanup', 'core', 'exit']);
 
         action.closeCoreGate!.complete();
         await operation;
@@ -244,67 +191,14 @@ void main() {
       },
     );
 
-    test('a cleanup failure still closes the window, Core and app', () async {
+    test('a cleanup failure still closes Core and the app', () async {
       action.cleanupError = StateError('cleanup failed');
 
       await expectLater(notifier().handleExit(), throwsStateError);
 
-      expect(action.calls, ['cleanup', 'window', 'core', 'exit']);
+      expect(action.calls, ['cleanup', 'core', 'exit']);
     });
   });
-
-  test(
-    'saving preferences captures the latest normal window geometry',
-    () async {
-      await mockPreferences();
-      const geometry = WindowProps(width: 1180, height: 760, left: 72, top: 48);
-      windowPort = _GeometryWindowPort(geometry);
-      final action = _PersistenceSystemAction();
-      final container = ProviderContainer(
-        overrides: [systemActionProvider.overrideWith(() => action)],
-      );
-      globalState.container = container;
-      addTearDown(() {
-        windowPort = null;
-        container.dispose();
-      });
-
-      container.read(systemActionProvider.notifier);
-      await action.persist();
-
-      expect(container.read(windowSettingProvider), geometry);
-      expect((await preferences.getConfig())?.windowProps, geometry);
-    },
-  );
-
-  test(
-    'a geometry failure does not prevent saving the current config',
-    () async {
-      await mockPreferences();
-      const current = WindowProps(width: 900, height: 640, left: 24, top: 16);
-      windowPort = _GeometryWindowPort(
-        const WindowProps(),
-        error: StateError('window unavailable'),
-      );
-      final action = _PersistenceSystemAction();
-      final container = ProviderContainer(
-        overrides: [
-          windowSettingProvider.overrideWithBuild((_, _) => current),
-          systemActionProvider.overrideWith(() => action),
-        ],
-      );
-      globalState.container = container;
-      addTearDown(() {
-        windowPort = null;
-        container.dispose();
-      });
-
-      container.read(systemActionProvider.notifier);
-      await action.persist();
-
-      expect((await preferences.getConfig())?.windowProps, current);
-    },
-  );
 
   group('SystemAction setting toggles', () {
     late ProviderContainer container;
@@ -312,9 +206,8 @@ void main() {
     setUp(() {
       container = ProviderContainer();
       globalState.container = container;
+      addTearDown(container.dispose);
     });
-
-    tearDown(() => container.dispose());
 
     test('updateTun flips the patched Core tun flag', () {
       final before = container.read(patchClashConfigProvider).tun.enable;

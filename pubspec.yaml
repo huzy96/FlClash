@@ -10,8 +10,6 @@ hooks:
   user_defines:
     setup:
       build_assets: true
-    rust_api:
-      build_assets: true
 
 dependencies:
   flutter:
@@ -32,6 +30,7 @@ dependencies:
   freezed_annotation: ^3.1.0
   image_picker: ^1.2.4
   ffi: ^2.2.0
+  flutter_js: ^0.8.7
 
   dio: ^5.11.1
   code_forge:
@@ -48,8 +47,6 @@ dependencies:
   yaml: ^3.1.4
   drift: ^2.35.1
   drift_flutter: ^0.3.1
-  rust_api:
-    path: plugins/rust_api
   dynamic_color:
     path: plugins/dynamic_color
   prism_ui:

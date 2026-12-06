@@ -36,7 +36,7 @@ class MitmBodyContent {
   final String encoding;
   final MitmBodyFormat format;
 
-  /// A charset the text is declared in, which only Rust can read.
+  /// A charset the text is declared in, which the Core can transcode.
   final String charset;
 
   bool get isCut => preview.length < text.length;
@@ -130,7 +130,7 @@ MitmBodyContent readMitmBody(
   return _textContent(bytes, text, mime, body.truncated, charset: charset);
 }
 
-/// [content] once Rust has read its declared charset into [input]'s UTF-8.
+/// [content] once the Core has read its declared charset into [input]'s UTF-8.
 MitmBodyContent readMitmCharsetText(
   (MitmBodyContent content, Uint8List utf8Bytes, String contentType) input,
 ) {

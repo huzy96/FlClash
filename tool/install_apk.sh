@@ -49,10 +49,9 @@ Environment:
   BUILD_WATCH_INTERVAL     progress interval in seconds (default: 20)
 
 Notes:
-  The quiet "Running Gradle task 'assembleRelease'" step also cross-compiles
-  the Rust native assets (cargo/rustc for Android) and resolves Gradle
-  dependencies. -v prints the subcommands; the watcher prints which process
-  is running and the elapsed build time.
+  The quiet "Running Gradle task 'assembleRelease'" step resolves Gradle
+  dependencies and compiles the Android targets. -v prints the subcommands;
+  the watcher prints which process is running and the elapsed build time.
 
 Examples:
   tool/install_apk.sh                       # build, then install over USB
@@ -71,16 +70,15 @@ format_duration() {
   printf '%02d:%02d' "$((seconds / 60))" "$((seconds % 60))"
 }
 
-# Gradle's assembleRelease output is quiet for minutes: Flutter cross-compiles
-# the Rust native assets and Gradle resolves dependencies. Sample the process
-# tree so the wait shows what is actually running.
+# Gradle's assembleRelease output is quiet for minutes while Gradle resolves
+# dependencies. Sample the process tree so the wait shows what is running.
 watch_build() {
   local start=$SECONDS elapsed procs
   while sleep "$watch_interval"; do
     elapsed=$((SECONDS - start))
     printf '\n[build %s] active build processes:\n' "$(format_duration "$elapsed")" >&2
     procs="$(ps -Ao pid=,etime=,command= 2>/dev/null \
-      | grep -Ei 'cargo|rustc|gradle|kotlin|dart tool/package' \
+      | grep -Ei 'gradle|kotlin|dart tool/package' \
       | grep -v grep | cut -c1-140 | head -8 || true)"
     if [[ -n "$procs" ]]; then
       printf '%s\n' "$procs" >&2
@@ -180,12 +178,7 @@ state="$("$adb_bin" -s "$device" get-state 2>/dev/null || true)"
 
 build_apk() {
   echo "building arm64 APK..."
-  local rustup_bin jdk
-  rustup_bin="$(brew --prefix rustup 2>/dev/null || true)"
-  if [[ -n "$rustup_bin" && -x "$rustup_bin/bin/rustup" ]]; then
-    PATH="$rustup_bin/bin:$PATH"
-    export PATH
-  fi
+  local jdk
   if [[ -z "${ANDROID_HOME:-}" && -d "$HOME/Library/Android/sdk" ]]; then
     ANDROID_HOME="$HOME/Library/Android/sdk"
     export ANDROID_HOME
@@ -205,7 +198,6 @@ build_apk() {
     watcher_pid=$!
   fi
   if env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
-    RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.99.0}" \
     PUB_HOSTED_URL="${PUB_HOSTED_URL:-https://pub.flutter-io.cn}" \
     GOPROXY="${GOPROXY:-https://goproxy.cn}" \
     dart tool/package.dart android --arch arm64 ${verbose:+"$verbose"}; then

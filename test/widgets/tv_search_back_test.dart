@@ -1,14 +1,11 @@
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/pages/home.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,62 +13,6 @@ import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
 
 void main() {
-  testWidgets('desktop escape runs the back flow and exits search', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    globalState.container = container;
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: HostApp(
-          builder: (context, child) => wrapAppScopes(context, child!),
-          navigatorKey: globalState.navigatorKey,
-          home: HotKeyManager(
-            child: Scaffold(
-              title: 'Logs',
-              searchState: AppBarSearchState(onSearch: (_) {}),
-              body: Center(
-                child: TextButton(
-                  onPressed: () {},
-                  child: const Text('focus target'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.byGlyph(AppGlyphs.search));
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
-
-    // Move focus off the text field: EditableText's own shortcuts swallow
-    // escape on some platforms, so the escape binding applies outside the
-    // text input. (tap does not focus widgets inside a scope in tests.)
-    Focus.of(tester.element(find.text('focus target'))).requestFocus();
-    await tester.pump();
-    expect(
-      FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<TextField>(),
-      isNull,
-    );
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byType(TextField),
-      findsNothing,
-      reason: 'escape must exit search through the back flow',
-    );
-    debugDefaultTargetPlatformOverride = null;
-  });
-
   testWidgets('TV back exits search on the desktop nested route', (
     tester,
   ) async {

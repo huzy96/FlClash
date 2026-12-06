@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/interface.dart' show CoreHandlerInterface;
 import 'package:fl_clash/common/mitm_body.dart';
 import 'package:fl_clash/common/mitm_protobuf.dart';
 import 'package:fl_clash/common/mitm_module.dart';
@@ -15,7 +16,6 @@ import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' show join;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:rust_api/rust_api.dart' show transcodeCharset;
 
 import 'app.dart';
 import 'config.dart';
@@ -243,6 +243,7 @@ Future<MitmBodyContent?> mitmBody(
       bytes: content.bytes,
       label: content.charset,
       lossy: content.truncated,
+      core: ref.read(coreHandlerProvider),
     );
   } catch (error) {
     commonPrint.log('Reading ${content.charset} failed: $error');
@@ -259,10 +260,13 @@ typedef MitmCharsetTranscoder =
       required List<int> bytes,
       required String label,
       required bool lossy,
+      required CoreHandlerInterface core,
     });
 
 @visibleForTesting
-MitmCharsetTranscoder mitmCharsetTranscoder = transcodeCharset;
+MitmCharsetTranscoder mitmCharsetTranscoder =
+    ({required core, required bytes, required label, required lossy}) =>
+        core.transcodeCharset(bytes: bytes, label: label, lossy: lossy);
 
 /// Whether the user was told, this run, what a copied or exported request
 /// can carry.

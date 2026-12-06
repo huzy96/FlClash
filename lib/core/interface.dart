@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
-import 'desktop/model.dart';
+import 'lifecycle.dart';
 import 'method.dart';
 import 'spill.dart';
 
@@ -458,6 +460,25 @@ abstract class CoreHandlerInterface {
       CoreMethod.mitmBody,
       _model(MitmBody.fromJson),
       arguments: {'id': id, 'response': response},
+    );
+  }
+
+  /// Null when the label is unknown or the bytes are not in that charset.
+  Future<Uint8List?> transcodeCharset({
+    required List<int> bytes,
+    required String label,
+    required bool lossy,
+  }) {
+    return _find<Uint8List?>(
+      CoreMethod.mitmTranscodeCharset,
+      (data) {
+        final encoded = _json(data)['data'];
+        if (encoded is! String || encoded.isEmpty) {
+          return null;
+        }
+        return base64.decode(encoded);
+      },
+      arguments: {'data': base64.encode(bytes), 'label': label, 'lossy': lossy},
     );
   }
 

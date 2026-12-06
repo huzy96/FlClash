@@ -3,6 +3,9 @@
 This file is the entry point for AI coding agents working in this repository. Keep it small: each rule below is the
 one-line form, and its explanation lives in the linked `.agents/` file.
 
+**Scope:** this branch is Android-only. The Rust bridge, helper service, and desktop runners have been removed.
+Sections of `.agents/` that describe them are historical and do not apply to the current tree.
+
 ## Start Here
 
 Read these files before making changes:
@@ -40,9 +43,8 @@ Read these only when the task touches their area:
   by name. See Running the App Locally in [rules.md](.agents/rules.md).
 - Use `flutter test`, not `dart test`. Run code generation after changing models, providers, or the database schema,
   and never edit generated files.
-- Desktop Core process convergence belongs to `lib/core/desktop/` and Android service intent arbitration to
+- Core lifecycle transitions live in `lib/core/lifecycle.dart` and Android service intent arbitration in
   `ServiceState`; UI and providers request transitions, never own them. Keep start/stop/restart latest-intent-safe.
-  See Lifecycle Rules in [rules.md](.agents/rules.md).
 - Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as
   regular commits. See Commit Messages in [rules.md](.agents/rules.md).
 - Never write machine-local identifiers into the repository: the home directory or user name, an absolute checkout
@@ -55,8 +57,8 @@ Read these only when the task touches their area:
   types.
 - Before reporting done, run `flutter pub get`, `flutter analyze --no-fatal-infos`, and the tests the change reaches;
   the full suite only after a shared-base change or in a branch's last review round. See the
-  [test-scope](.agents/skills/test-scope/SKILL.md) skill. Say which check was skipped when a toolchain the build hook
-  needs (Go, and on Linux and Windows `cargo`) is missing.
+  [test-scope](.agents/skills/test-scope/SKILL.md) skill. Say which check was skipped when Go, needed by the build hook,
+  is missing.
 
 ## Repo Skills
 

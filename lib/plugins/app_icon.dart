@@ -1,29 +1,17 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
-import 'package:path/path.dart';
-import 'package:rust_api/rust_api.dart' show appIconFile;
 
 String appIconIdOf(Metadata metadata) =>
     metadata.processPath.isNotEmpty ? metadata.processPath : metadata.process;
 
-/// The share of its square a square icon from [AppIconSource] visibly fills,
-/// measured on what each platform renders: macOS draws every app on Apple's
-/// grid, 824 of 1024; GNOME's square icons leave 16 of 256 clear on each
-/// side; Windows and Android icons reach the edges.
-const appIconBodies = (macOS: 0.805, android: 1.0, windows: 1.0, linux: 0.875);
+/// Android package icons reach the edges of their square.
+const appIconBodies = (android: 1.0);
 
-double get hostAppIconBody => system.isMacOS
-    ? appIconBodies.macOS
-    : system.isAndroid
-    ? appIconBodies.android
-    : system.isWindows
-    ? appIconBodies.windows
-    : appIconBodies.linux;
+const hostAppIconBody = 1.0;
 
 /// The empty id is the platform's generic app icon, which also stands in for
 /// an app whose own icon cannot be had.
@@ -105,38 +93,4 @@ abstract class AppIconSource {
     _ownIcons.clear();
     _ownIconTasks.clear();
   }
-}
-
-class DesktopAppIconSource extends AppIconSource {
-  DesktopAppIconSource({
-    Future<String?> Function(String path, int size, String cacheDir)? render,
-    Future<String>? cacheDir,
-  }) : _render = render ?? _renderNative,
-       _cacheDir =
-           cacheDir ??
-           appPath.cacheDir.future.then((dir) => join(dir.path, 'app_icons'));
-
-  final Future<String?> Function(String path, int size, String cacheDir)
-  _render;
-  final Future<String> _cacheDir;
-
-  static Future<String?> _renderNative(
-    String path,
-    int size,
-    String cacheDir,
-  ) => appIconFile(processPath: path, size: size, cacheDir: cacheDir);
-
-  @override
-  Future<String?> loadIconFile(String id) async =>
-      _render(id, _iconPixels(), await _cacheDir);
-}
-
-/// Rendered for the densest screen so the image is never scaled up.
-int _iconPixels() {
-  final ratio = PlatformDispatcher.instance.views.fold(
-    1.0,
-    (ratio, view) =>
-        view.devicePixelRatio > ratio ? view.devicePixelRatio : ratio,
-  );
-  return (appIconExtent * ratio).ceil();
 }

@@ -3,19 +3,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-const _platformLibraries = ['rust_api/tray.dart', 'rust_api/window.dart'];
-
 const _platformModules = [
   'lib/common/tray.dart',
   'lib/common/window.dart',
   'lib/common/launch.dart',
   'lib/common/system_dns.dart',
 ];
-
-final _platformImport = RegExp(
-  "^import 'package:(${_platformLibraries.map(RegExp.escape).join('|')})",
-  multiLine: true,
-);
 
 Set<String> _closureOfCommonBarrel() {
   String resolve(String uri, String from) {
@@ -78,42 +71,6 @@ void main() {
     }
 
     expect(leaked, isEmpty, reason: leaked.join('\n'));
-  });
-
-  test('only the designated modules reach a desktop platform package', () {
-    final offenders = <String>[];
-
-    for (final root in ['lib/common', 'lib/enum', 'lib/models']) {
-      for (final file in _dartFilesIn(root)) {
-        final relative = p.relative(file.path);
-        if (_platformModules.contains(relative)) {
-          continue;
-        }
-        final match = _platformImport.firstMatch(file.readAsStringSync());
-        if (match != null) {
-          offenders.add('$relative imports ${match.group(1)}');
-        }
-      }
-    }
-
-    expect(offenders, isEmpty, reason: offenders.join('\n'));
-  });
-
-  test('nothing the common barrel reaches imports a platform package', () {
-    final reached = _closureOfCommonBarrel();
-    final offenders = [
-      for (final library in _platformLibraries)
-        if (reached.any((uri) => uri.startsWith('package:$library'))) library,
-    ];
-
-    expect(
-      offenders,
-      isEmpty,
-      reason:
-          'A file the common barrel transitively reaches pulls a desktop '
-          'platform package into all ${reached.where((f) => f.startsWith('lib/')).length} '
-          'of its dependencies:\n${offenders.join('\n')}',
-    );
   });
 
   test('the common barrel never reaches the view tree', () {

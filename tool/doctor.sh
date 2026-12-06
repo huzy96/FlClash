@@ -26,7 +26,6 @@ required git 'submodules and versioning'
 required flutter 'every build and test'
 required dart 'tool/ scripts'
 required go 'the build hook compiles the Go core, even for flutter test'
-required cargo 'the build hook compiles the Helper and rust_api'
 
 for module in core/Clash.Meta plugins/prism_ui; do
   if [ -n "$(ls -A "$root/$module" 2>/dev/null)" ]; then
@@ -47,7 +46,7 @@ if has go; then
 fi
 
 if [ -n "${all_proxy:-}${ALL_PROXY:-}" ]; then
-  note 'all_proxy is set; cargo and go fetch through it, so unset it if the proxy is not running'
+  note 'all_proxy is set; go fetch goes through it, so unset it if the proxy is not running'
 fi
 
 echo
@@ -77,7 +76,6 @@ fi
 echo
 echo 'Optional'
 optional pre-commit 'make hooks'
-optional flutter_rust_bridge_codegen 'make frb'
 optional rsvg-convert 'make status-icons'
 optional node 'make site'
 optional gh 'release metadata in make site'

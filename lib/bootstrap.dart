@@ -4,10 +4,7 @@ import 'dart:io';
 import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/common/migration.dart';
-import 'package:fl_clash/common/tray.dart';
-import 'package:fl_clash/common/window.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -39,8 +36,6 @@ class Bootstrap {
       'APP_ENV',
       defaultValue: 'pre',
     );
-    windowPort = window;
-    trayPort = appTray;
     navigationPort = navigation;
     final dynamicColor = await _initDynamicColor();
     return _initData(version, dynamicColor);
@@ -72,21 +67,10 @@ class Bootstrap {
     );
   }
 
-  /// Runs before migration and the database: a copy started from another
-  /// install path gets past the platform's single-instance hand-off.
-  Future<void> _claimDataDirectory() async {
-    if (!system.isDesktop || await singleInstanceLock.acquire()) {
-      return;
-    }
-    commonPrint.log('another instance owns the data directory, exiting');
-    exit(0);
-  }
-
   Future<ProviderContainer> _initData(
     int version,
     DynamicColorSeeds dynamicColor,
   ) async {
-    await _claimDataDirectory();
     globalState.packageInfo = await PackageInfo.fromPlatform();
     final storedConfig = await preferences.getConfigMap();
     _resetMixedPort = unusableMixedPort(storedConfig?['patchClashConfig']);
@@ -135,10 +119,7 @@ class Bootstrap {
       getLocaleForString(config.appSettingProps.locale) ??
           WidgetsBinding.instance.platformDispatcher.locale,
     );
-    await window?.init(version, config.windowProps);
-    if (system.isAndroid) {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     return container;
   }
 
@@ -153,7 +134,6 @@ class Bootstrap {
   ProviderContainer get _container => globalState.container;
 
   Future<void> _initApp() async {
-    unawaited(_container.read(systemActionProvider.notifier).updateTray());
     unawaited(
       _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
     );
@@ -161,14 +141,6 @@ class Bootstrap {
       _container.read(commonActionProvider.notifier).settleUpdateDownloads(),
     );
     unawaited(_container.read(commonActionProvider.notifier).autoCheckUpdate());
-    unawaited(
-      autoLaunch?.updateStatus(_container.read(appSettingProvider).autoLaunch),
-    );
-    if (!_container.read(appSettingProvider).silentLaunch) {
-      unawaited(window?.show());
-    } else {
-      unawaited(window?.hide());
-    }
     await _handleFailedPreference();
     if (!await _handlerDisclaimer()) {
       return;
@@ -235,12 +207,6 @@ class Bootstrap {
     await _container.read(systemActionProvider.notifier).handleExit(false);
   }
 
-  /// Unattended desktop installs, such as a container nobody watches, accept
-  /// up front: the core only starts after the disclaimer is accepted.
-  bool get _isDisclaimerAcceptedByEnvironment =>
-      system.isDesktop &&
-      Platform.environment['FLCLASH_ACCEPT_DISCLAIMER'] == '1';
-
   /// Android's exit only finishes the activity, so Dart keeps running after
   /// [SystemAction.handleExit] returns and must not go on to start the app.
   Future<bool> _handlerDisclaimer() async {
@@ -250,8 +216,7 @@ class Bootstrap {
     if (acceptedVersion >= disclaimerVersion) {
       return true;
     }
-    final isDisclaimerAccepted =
-        _isDisclaimerAcceptedByEnvironment || await requestDisclaimerConsent();
+    final isDisclaimerAccepted = await requestDisclaimerConsent();
     if (!isDisclaimerAccepted) {
       await _container.read(systemActionProvider.notifier).handleExit();
       return false;

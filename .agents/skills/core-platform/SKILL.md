@@ -1,9 +1,11 @@
 ---
 name: core-platform
-description: Use when changing FlClash Core integration, lifecycle/process ownership, Go event delivery, Android services, desktop IPC, platform managers, build hooks, system proxy, tray, VPN/TUN, or the Windows or Linux Helper.
+description: Use when changing FlClash Core integration, lifecycle, Go event delivery, Android services, build hooks, or VPN/TUN. This branch is Android-only.
 ---
 
 # Core And Platform
+
+> Android-only branch. Desktop IPC, tray/window/proxy managers and the Helper sections below are historical.
 
 ## When To Use
 

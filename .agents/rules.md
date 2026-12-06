@@ -1,5 +1,7 @@
 # Rules
 
+> Android-only branch. Rules mentioning Rust, Helper, desktop IPC/window/tray, or the Rust editor are historical and do not apply.
+
 These are repository coding and testing conventions. Codex command permission rules belong in `.codex/rules/*.rules`; see `.agents/agent-config.md` before adding those.
 
 ## Contents

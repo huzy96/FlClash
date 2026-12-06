@@ -20,10 +20,7 @@ String? _resolveToolSearchPath() {
     '/opt/homebrew/bin',
     '/usr/local/bin',
     '/usr/local/go/bin',
-    if (home != null && home.isNotEmpty) ...[
-      p.join(home, 'go', 'bin'),
-      p.join(home, '.cargo', 'bin'),
-    ],
+    if (home != null && home.isNotEmpty) p.join(home, 'go', 'bin'),
   ];
   final missing = candidates
       .where((dir) => !entries.contains(dir) && Directory(dir).existsSync())
@@ -72,17 +69,6 @@ ProcessResult runCommand(
     );
   }
   return result;
-}
-
-/// Where Cargo writes when run in [workingDirectory] under [environment].
-String cargoTargetDir(
-  String workingDirectory,
-  Map<String, String> environment,
-) {
-  final dir = environment['CARGO_TARGET_DIR'];
-  return p.normalize(
-    p.join(workingDirectory, dir == null || dir.isEmpty ? 'target' : dir),
-  );
 }
 
 typedef StreamedCommand =

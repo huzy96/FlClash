@@ -60,10 +60,7 @@ void main() {
     expect(results['verbose'], isTrue);
     expect(package.verbosityOf(arguments, results), 2);
     expect(
-      package.flutterBuildArguments(
-        _context(ReleaseOs.windows),
-        verbosity: 2,
-      ),
+      package.flutterBuildArguments(_context(ReleaseOs.windows), verbosity: 2),
       contains('-vv'),
     );
   });
@@ -125,8 +122,6 @@ hooks:
   user_defines:
     setup:
       build_assets: false
-    rust_api:
-      build_assets: true
 ''';
 
     expect(package.packagesNotBuildingAssets(pubspec), ['setup']);

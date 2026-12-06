@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/manager/connectivity_manager.dart';
+import 'package:fl_clash/models/models.dart' show NetworkState;
 import 'package:fl_clash/plugins/wifi_ssid.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -11,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rust_api/rust_api.dart' show NetworkState;
 
 const _wifi = NetworkState(wifi: true, vpn: false);
 const _offWifi = NetworkState(wifi: false, vpn: false);

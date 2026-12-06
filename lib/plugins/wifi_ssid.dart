@@ -1,16 +1,16 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart' show WifiSsidPermission;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/rust_api.dart' as rust;
 
-export 'package:rust_api/rust_api.dart' show WifiSsidPermission;
+export 'package:fl_clash/models/models.dart' show WifiSsidPermission;
 
 abstract interface class WifiSsidHost {
   Future<String?> getSsid();
 
-  Future<rust.WifiSsidPermission> checkPermission();
+  Future<WifiSsidPermission> checkPermission();
 
-  Future<rust.WifiSsidPermission> requestPermission();
+  Future<WifiSsidPermission> requestPermission();
 }
 
 class AndroidWifiSsidHost implements WifiSsidHost {
@@ -24,20 +24,20 @@ class AndroidWifiSsidHost implements WifiSsidHost {
   Future<String?> getSsid() => _channel.invokeMethod<String>('getSsid');
 
   @override
-  Future<rust.WifiSsidPermission> checkPermission() async {
+  Future<WifiSsidPermission> checkPermission() async {
     return _decode(await _channel.invokeMethod<int>('checkPermission'));
   }
 
   @override
-  Future<rust.WifiSsidPermission> requestPermission() async {
+  Future<WifiSsidPermission> requestPermission() async {
     return _decode(await _channel.invokeMethod<int>('requestPermission'));
   }
 
-  rust.WifiSsidPermission _decode(int? value) {
+  WifiSsidPermission _decode(int? value) {
     return switch (value) {
-      0 => rust.WifiSsidPermission.granted,
-      2 => rust.WifiSsidPermission.permanentlyDenied,
-      null || 1 => rust.WifiSsidPermission.denied,
+      0 => WifiSsidPermission.granted,
+      2 => WifiSsidPermission.permanentlyDenied,
+      null || 1 => WifiSsidPermission.denied,
       _ => throw PlatformException(
         code: 'INVALID_PERMISSION_STATE',
         message: 'WifiSsidPlugin returned an invalid permission state.',
@@ -47,33 +47,12 @@ class AndroidWifiSsidHost implements WifiSsidHost {
   }
 }
 
-class _RustWifiSsidHost implements WifiSsidHost {
-  const _RustWifiSsidHost();
-
-  @override
-  Future<String?> getSsid() => rust.currentWifiSsid();
-
-  @override
-  Future<rust.WifiSsidPermission> checkPermission() {
-    return rust.checkWifiSsidPermission();
-  }
-
-  @override
-  Future<rust.WifiSsidPermission> requestPermission() {
-    return rust.requestWifiSsidPermission();
-  }
-}
-
-/// Android answers from the app's `WifiSsidPlugin`, the desktop from
-/// rust_api's `wifi` module.
 class WifiSsidManager {
   WifiSsidManager._();
 
   static final instance = WifiSsidManager._();
 
-  WifiSsidHost _host = system.isAndroid
-      ? const AndroidWifiSsidHost()
-      : const _RustWifiSsidHost();
+  WifiSsidHost _host = const AndroidWifiSsidHost();
 
   @visibleForTesting
   void resetForTesting(WifiSsidHost host) {
@@ -83,9 +62,9 @@ class WifiSsidManager {
   /// Null when the device is not on Wi-Fi or the SSID is withheld.
   Future<String?> getSsid() => _host.getSsid();
 
-  Future<rust.WifiSsidPermission> checkPermission() => _host.checkPermission();
+  Future<WifiSsidPermission> checkPermission() => _host.checkPermission();
 
-  Future<rust.WifiSsidPermission> requestPermission() {
+  Future<WifiSsidPermission> requestPermission() {
     return _host.requestPermission();
   }
 }

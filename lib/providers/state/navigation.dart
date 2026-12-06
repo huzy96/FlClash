@@ -111,15 +111,6 @@ MoreToolsSelectorState moreToolsSelectorState(Ref ref) {
 
 @riverpod
 double overlayTopOffset(Ref ref) {
-  final isMobileView = ref.watch(isMobileViewProvider);
-  final version = ref.watch(versionProvider);
   ref.watch(viewSizeProvider);
-  final showsHeader = showsWindowHeader(
-    isDesktop: system.isDesktop,
-    isMacOS: system.isMacOS,
-    version: version,
-    isMobileView: isMobileView,
-  );
-  // The window controls over a page sit within its app bar.
-  return (showsHeader ? kHeaderHeight : 0) + bannerBarClearance;
+  return bannerBarClearance;
 }

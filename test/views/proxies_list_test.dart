@@ -75,9 +75,7 @@ void main() {
     final position = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
-    position.jumpTo(
-      position.pixels + tester.getRect(header).top - contentTop,
-    );
+    position.jumpTo(position.pixels + tester.getRect(header).top - contentTop);
     await tester.pump();
     expect(tester.getRect(header).top, contentTop);
 
@@ -168,8 +166,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the all-nodes roll-up groups by provider and stays read-only',
-      (tester) async {
+  testWidgets('the all-nodes roll-up groups by provider and stays read-only', (
+    tester,
+  ) async {
     final profile = Profile.normal().copyWith(
       currentGroupName: 'Selector',
       selectedMap: {'Selector': 'Local 1'},
@@ -205,10 +204,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(
-          locale: Locale('en'),
-          child: ProxiesView(),
-        ),
+        child: const TestApp(locale: Locale('en'), child: ProxiesView()),
       ),
     );
     container
@@ -274,10 +270,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(
-          locale: Locale('en'),
-          child: ProxiesView(),
-        ),
+        child: const TestApp(locale: Locale('en'), child: ProxiesView()),
       ),
     );
     container
@@ -299,8 +292,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('collapsed sections keep a full group gap between them',
-      (tester) async {
+  testWidgets('collapsed sections keep a full group gap between them', (
+    tester,
+  ) async {
     final profile = Profile.normal().copyWith(currentGroupName: 'Selector');
     const group = Group(
       name: 'Selector',
@@ -327,10 +321,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(
-          locale: Locale('en'),
-          child: ProxiesView(),
-        ),
+        child: const TestApp(locale: Locale('en'), child: ProxiesView()),
       ),
     );
     container
@@ -342,12 +333,14 @@ void main() {
     await tester.tap(find.text(l10n.allNodes));
     await tester.pumpAndSettle();
 
-    Finder sectionHeader(String label) => find.ancestor(
+    Finder sectionHeader(String label) => find
+        .ancestor(
           of: find.text(label),
           matching: find.byWidgetPredicate(
             (widget) => widget is SizedBox && widget.height == listHeaderHeight,
           ),
-        ).first;
+        )
+        .first;
     final allNodes = sectionHeader(l10n.allNodes);
     final strategies = sectionHeader(l10n.customStrategies);
     final gap =

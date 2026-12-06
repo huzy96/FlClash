@@ -1,9 +1,11 @@
 ---
 name: test-scope
-description: Use when about to run `flutter test`, `dart run tool/test.dart`, `go test`, `cargo test`, Gradle unit tests or `tool/check_plugins.sh`; when deciding which checks a change needs, including changes under `core/`, `android/`, `plugins/`, `services/helper`, `tool/` or `.github/`; before sending a change for review or reporting it done; or when a run lists files that failed in a shared isolate.
+description: Use when about to run `flutter test`, `dart run tool/test.dart`, `go test`, Gradle unit tests or `tool/check_plugins.sh`; when deciding which checks a change needs, including changes under `core/`, `android/`, `plugins/`, `tool/` or `.github/`; before sending a change for review or reporting it done; or when a run lists files that failed in a shared isolate.
 ---
 
 # Test Scope
+
+> Android-only branch. Cargo/Helper/desktop rows below are historical; skip them.
 
 Size every check to the change. The commands live in `.agents/commands.md` (Testing, Native Component Verification,
 Verify) and `make help`; this skill decides which of them a change runs and where.

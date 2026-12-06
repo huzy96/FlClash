@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -81,6 +82,16 @@ type mitmBodyParams struct {
 	Response bool `json:"response"`
 }
 
+type mitmTranscodeCharsetParams struct {
+	Data  string `json:"data"`
+	Label string `json:"label"`
+	Lossy bool   `json:"lossy"`
+}
+
+type mitmTranscodeCharsetResult struct {
+	Data string `json:"data"`
+}
+
 type mitmScriptParams struct {
 	Name string `json:"name"`
 }
@@ -124,6 +135,18 @@ func handleMitmExchange(params mitmExchangeParams) *mitm.Exchange {
 
 func handleMitmBody(params mitmBodyParams) *mitm.Body {
 	return mitmState.store.Body(params.ID, params.Response)
+}
+
+func handleMitmTranscodeCharset(params mitmTranscodeCharsetParams) mitmTranscodeCharsetResult {
+	data, err := base64.StdEncoding.DecodeString(params.Data)
+	if err != nil {
+		return mitmTranscodeCharsetResult{}
+	}
+	utf8 := mitm.TranscodeCharset(data, params.Label, params.Lossy)
+	if utf8 == nil {
+		return mitmTranscodeCharsetResult{}
+	}
+	return mitmTranscodeCharsetResult{Data: base64.StdEncoding.EncodeToString(utf8)}
 }
 
 func handleMitmRunScript(params mitmScriptParams) mitm.ScriptOutput {

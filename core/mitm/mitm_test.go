@@ -1,9 +1,11 @@
 package mitm
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/pem"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestAuthorityGenerateAndReload(t *testing.T) {
@@ -209,5 +211,41 @@ func TestQuerySinceTracksChangesNotIDs(t *testing.T) {
 	}
 	if got := s.Query(nil, &page.Version, 64); len(got.Exchanges) != 0 {
 		t.Fatalf("unchanged query = %+v, want empty", got.Exchanges)
+	}
+}
+
+func TestTranscodeCharsetReadsDeclaredLabels(t *testing.T) {
+	gbk := []byte{0xc4, 0xe3, 0xba, 0xc3}
+	if got := TranscodeCharset(gbk, "GBK", false); string(got) != "你好" {
+		t.Fatalf("GBK = %q, want 你好", got)
+	}
+	big5 := []byte{0xa7, 0x41, 0xa6, 0x6e}
+	if got := TranscodeCharset(big5, "big5", false); string(got) != "你好" {
+		t.Fatalf("big5 = %q, want 你好", got)
+	}
+}
+
+func TestTranscodeCharsetRefusesUnknownLabelAndBadBytesUnlessLossy(t *testing.T) {
+	if got := TranscodeCharset([]byte("a"), "nope", false); got != nil {
+		t.Fatalf("unknown label = %q, want nil", got)
+	}
+	cut := []byte{0x61, 0xc4}
+	if got := TranscodeCharset(cut, "gbk", false); got != nil {
+		t.Fatalf("bad GBK without lossy = %q, want nil", got)
+	}
+	got := TranscodeCharset(cut, "gbk", true)
+	if got == nil || !utf8.Valid(got) {
+		t.Fatalf("bad GBK with lossy = %q, want valid UTF-8", got)
+	}
+	if !bytes.Contains(got, []byte("\ufffd")) {
+		t.Fatalf("lossy GBK = %q, want a replacement rune", got)
+	}
+}
+
+func TestTranscodeCharsetKeepsUTF8(t *testing.T) {
+	original := []byte("hello 世界")
+	got := TranscodeCharset(original, "utf-8", false)
+	if string(got) != string(original) {
+		t.Fatalf("utf-8 = %q, want %q", got, original)
 	}
 }

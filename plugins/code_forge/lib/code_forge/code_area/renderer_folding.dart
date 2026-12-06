@@ -276,7 +276,7 @@ extension _RendererFolding on _CodeFieldRenderer {
     }
   }
 
-  // Kept in step with `compute_all` in rust_api's editor/folds.rs.
+  // Kept in step with `foldsComputeAll` in the Dart editor backend.
   FoldRange? _computeFoldRangeForLine(int lineIndex) {
     final line = controller.getLineText(lineIndex);
     final bracketEnd = _bracketFoldEnd(lineIndex, line);

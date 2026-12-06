@@ -1,4 +1,6 @@
-import 'package:fl_clash/core/desktop/model.dart';
+import 'dart:convert';
+
+import 'package:fl_clash/core/lifecycle.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/spill.dart';
@@ -131,6 +133,58 @@ void main() {
       throwsA(isA<CoreMethodException>()),
     );
   });
+
+  test(
+    'transcodeCharset decodes the Core answer and forwards arguments',
+    () async {
+      final core = _CharsetCore()
+        ..answer = {'data': base64.encode(utf8.encode('你好'))};
+
+      final result = await core.transcodeCharset(
+        bytes: [0xc4, 0xe3],
+        label: 'GBK',
+        lossy: true,
+      );
+
+      expect(utf8.decode(result!), '你好');
+      expect(core.invoked.single, CoreMethod.mitmTranscodeCharset);
+      expect(core.lastArguments, {
+        'data': base64.encode([0xc4, 0xe3]),
+        'label': 'GBK',
+        'lossy': true,
+      });
+    },
+  );
+
+  test(
+    'transcodeCharset returns null when the Core cannot read the label',
+    () async {
+      final core = _CharsetCore()..answer = {'data': ''};
+
+      expect(
+        await core.transcodeCharset(bytes: [0x61], label: 'nope', lossy: false),
+        isNull,
+      );
+    },
+  );
+}
+
+class _CharsetCore extends _NullCore {
+  Object? answer;
+
+  @override
+  Future<Object?> invokeMethod({
+    required CoreMethod method,
+    Object? arguments,
+    Duration? timeout,
+    CoreResultModel? model,
+  }) async {
+    invoked.add(method);
+    lastArguments = arguments;
+    return answer;
+  }
+
+  Object? lastArguments;
 }
 
 class _DisconnectedCore extends _NullCore {

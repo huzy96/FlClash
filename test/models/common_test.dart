@@ -165,10 +165,7 @@ void main() {
       final trackerInfo = TrackerInfo(
         id: '1',
         start: DateTime(2026),
-        metadata: const Metadata(
-          host: 'example.com',
-          destinationIP: '1.1.1.1',
-        ),
+        metadata: const Metadata(host: 'example.com', destinationIP: '1.1.1.1'),
         chains: const ['DIRECT'],
         rule: 'MATCH',
         rulePayload: '',

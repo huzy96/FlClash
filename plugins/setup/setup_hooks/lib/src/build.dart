@@ -5,9 +5,7 @@ import 'build_cache.dart';
 import 'fingerprint.dart';
 import 'go_builder.dart';
 import 'options.dart';
-import 'rust_builder.dart';
 import 'target.dart';
-import 'util.dart';
 
 final _log = Logger('setup_hooks');
 
@@ -41,7 +39,6 @@ class BuildReport {
       {for (final output in outputs) p.dirname(output)}.toList()..sort();
 }
 
-/// The Helper embeds the Core's SHA256, so the Core is built first.
 Future<BuildReport> buildPlatform(BuildRequest request) async {
   final stopwatch = Stopwatch()..start();
   final target = request.target;
@@ -61,32 +58,8 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
     notice: notice,
     harnessInputs: harnessInputs,
   ).build(target);
-  if (!target.hasHelper) {
-    _log.info('Done in ${stopwatch.elapsed}: ${core.primaryOutput}');
-    return _report([core]);
-  }
-
-  final coreSha256 = await calcSha256(core.primaryOutput);
-  final helper = await RustBuilder(
-    rootDir: rootDir,
-    config: config,
-    cache: cache,
-    notice: notice,
-    harnessInputs: harnessInputs,
-  ).build(target, coreSha256);
-  final manifestPath = p.join(
-    rootDir,
-    config.outputDir,
-    target.platformDir,
-    coreManifestName,
-  );
-  writeCoreManifest(path: manifestPath, coreSha256: coreSha256);
-
-  _log.info(
-    'Done in ${stopwatch.elapsed}: ${core.primaryOutput}, '
-    '${helper.primaryOutput}',
-  );
-  return _report([core, helper], extraOutputs: [manifestPath]);
+  _log.info('Done in ${stopwatch.elapsed}: ${core.primaryOutput}');
+  return _report([core]);
 }
 
 BuildReport _report(

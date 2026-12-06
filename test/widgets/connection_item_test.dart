@@ -7,7 +7,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/plugins/app_icon.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -739,87 +738,6 @@ void main() {
       );
 
       expect(find.byType(Image), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('a desktop app icon is rendered with a pixel for each one '
-        'of the largest well that draws it', (tester) async {
-      const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Chrome';
-      final rendered = <int>[];
-      final source = DesktopAppIconSource(
-        cacheDir: Future.value(icons.path),
-        render: (path, size, _) async {
-          rendered.add(size);
-          return '${icons.path}/${path.isEmpty ? 'default' : 'com.own'}.png';
-        },
-      );
-      await tester.pumpWidget(
-        TestApp(
-          wrapInProviderScope: true,
-          overrides: [
-            packageIconSourceProvider.overrideWithValue(source),
-            viewSizeProvider.overrideWithBuild(
-              (_, _) => const Size(1400, 1000),
-            ),
-          ],
-          homeBuilder: (child) => HostScaffold(body: child),
-          child: TrackerInfoHeader(
-            trackerInfo: _tracker(process: 'Chrome', processPath: chrome),
-            showsMenu: false,
-          ),
-        ),
-      );
-      await tester.runAsync(() => source.getOwnPackageIcon(chrome));
-      await tester.pump();
-      await tester.pump();
-
-      final shown = tester.getSize(find.byType(Image).first);
-      expect(shown.width, 48);
-      expect(
-        rendered,
-        everyElement(
-          greaterThanOrEqualTo(shown.width * tester.view.devicePixelRatio),
-        ),
-      );
-
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('a desktop row shows the icon of the executable, not of the '
-        'process name', (tester) async {
-      const helper =
-          '/Applications/Google Chrome.app/Contents/Frameworks/Helpers/'
-          'Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper';
-      final rendered = <String>[];
-      final source = DesktopAppIconSource(
-        cacheDir: Future.value(icons.path),
-        render: (path, _, _) async {
-          rendered.add(path);
-          return '${icons.path}/${path.isEmpty ? 'default' : 'com.own'}.png';
-        },
-      );
-      final tracker = _tracker(
-        process: 'Google Chrome Helper',
-        processPath: helper,
-      );
-      await tester.pumpWidget(
-        TestApp(
-          overrides: [packageIconSourceProvider.overrideWithValue(source)],
-          homeBuilder: (child) => HostScaffold(body: child),
-          child: TrackerInfoItem(trackerInfo: tracker, detailTitle: 'detail'),
-        ),
-      );
-      await tester.runAsync(() => source.getOwnPackageIcon(helper));
-      await tester.pump();
-      await tester.pump();
-
-      expect(rendered, unorderedEquals([helper, '']));
-      final shown = tester
-          .widgetList<Image>(find.byType(Image))
-          .map((image) => (image.image as FileImage).file.path);
-      expect(shown, isNotEmpty);
-      expect(shown, everyElement(endsWith('com.own.png')));
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

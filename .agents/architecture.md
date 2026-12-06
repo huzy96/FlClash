@@ -1,5 +1,7 @@
 # Architecture
 
+> Historical design record. This branch is Android-only: the Rust bridge, Helper service, desktop IPC/window/tray and the Rust editor backend have been removed. Sections describing them no longer reflect the current tree.
+
 ## Contents
 
 - [Core Integration](#core-integration)

@@ -9,9 +9,9 @@ void main() {
   late BuildCache cache;
   late BuildNotice notice;
   late File coreOutput;
-  late File helperOutput;
+  late File secondaryOutput;
   late int coreBuilds;
-  late int helperBuilds;
+  late int secondaryBuilds;
 
   setUp(() {
     temporaryDirectory = Directory.systemTemp.createTempSync(
@@ -20,9 +20,9 @@ void main() {
     cache = BuildCache(rootDir: temporaryDirectory.path);
     notice = BuildNotice();
     coreOutput = File('${temporaryDirectory.path}/core.exe');
-    helperOutput = File('${temporaryDirectory.path}/helper.exe');
+    secondaryOutput = File('${temporaryDirectory.path}/secondary.exe');
     coreBuilds = 0;
-    helperBuilds = 0;
+    secondaryBuilds = 0;
   });
 
   tearDown(() {
@@ -41,63 +41,65 @@ void main() {
     },
   );
 
-  Future<BuildExecution> buildHelper({
+  Future<BuildExecution> buildSecondary({
     required String coreSha256,
     required String sourceFingerprint,
   }) => cache.run(
-    key: 'windows-amd64-helper-release',
+    key: 'windows-amd64-secondary-release',
     fingerprint: () async => Fingerprint('$sourceFingerprint:$coreSha256'),
-    primaryOutput: helperOutput.path,
+    primaryOutput: secondaryOutput.path,
     notice: notice,
     build: () async {
-      helperBuilds++;
-      helperOutput.writeAsStringSync('helper-$sourceFingerprint-$coreSha256');
-      return [helperOutput.path];
+      secondaryBuilds++;
+      secondaryOutput.writeAsStringSync(
+        'secondary-$sourceFingerprint-$coreSha256',
+      );
+      return [secondaryOutput.path];
     },
   );
 
-  test('core and release helper both skip when unchanged', () async {
+  test('core and release secondary both skip when unchanged', () async {
     await buildCore('core-a');
-    await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
+    await buildSecondary(coreSha256: 'sha-a', sourceFingerprint: 'source-a');
 
     expect((await buildCore('core-a')).rebuilt, isFalse);
     expect(
-      (await buildHelper(
+      (await buildSecondary(
         coreSha256: 'sha-a',
-        sourceFingerprint: 'helper-a',
+        sourceFingerprint: 'source-a',
       )).rebuilt,
       isFalse,
     );
     expect(coreBuilds, 1);
-    expect(helperBuilds, 1);
+    expect(secondaryBuilds, 1);
   });
 
-  test('helper source change does not rebuild core', () async {
+  test('secondary source change does not rebuild core', () async {
     await buildCore('core-a');
-    await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
+    await buildSecondary(coreSha256: 'sha-a', sourceFingerprint: 'source-a');
 
     expect((await buildCore('core-a')).rebuilt, isFalse);
     expect(
-      (await buildHelper(
+      (await buildSecondary(
         coreSha256: 'sha-a',
-        sourceFingerprint: 'helper-b',
+        sourceFingerprint: 'source-b',
       )).rebuilt,
       isTrue,
     );
     expect(coreBuilds, 1);
-    expect(helperBuilds, 2);
+    expect(secondaryBuilds, 2);
   });
 
-  test('Core SHA change invalidates hardened helper', () async {
-    await buildHelper(coreSha256: 'sha-a', sourceFingerprint: 'helper-a');
+  test('Core SHA change invalidates the hardened secondary', () async {
+    await buildSecondary(coreSha256: 'sha-a', sourceFingerprint: 'source-a');
 
     expect(
-      (await buildHelper(
+      (await buildSecondary(
         coreSha256: 'sha-b',
-        sourceFingerprint: 'helper-a',
+        sourceFingerprint: 'source-a',
       )).rebuilt,
       isTrue,
     );
-    expect(helperBuilds, 2);
+    expect(secondaryBuilds, 2);
   });
 }

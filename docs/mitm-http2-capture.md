@@ -63,7 +63,7 @@ MITM 抓包链路已从零实现到可用，并覆盖 HTTP/1.1 与 HTTP/2（含 
 ## 6. 构建、安装与验证
 
 - 构建命令：`dart tool/package.dart android --arch arm64`，产物在 `dist/`。
-- 环境约束：工具链尽量走 Homebrew；rustup 由 brew 安装且需 `RUSTUP_TOOLCHAIN=1.99.0`；构建 shell 不加载 `~/.zshrc`，需显式带镜像与 JDK/SDK 环境变量；每次构建后 `git restore pubspec.lock`。
+- 环境约束：工具链尽量走 Homebrew；构建 shell 不加载 `~/.zshrc`，需显式带镜像与 JDK/SDK 环境变量；每次构建后 `git restore pubspec.lock`。Rust 依赖已移除，不再需要 rustup。
 - 安装脚本：`tool/install_apk.sh`（或 `make install-apk`），自动选最新 arm64 APK 与 USB 设备，支持 `--device` / `--connect` / `--apk` / `--launch` / `--uninstall`。
 - 验证策略：用户要求跳过 Go 全量测试套件，改用 `go build ./...`、Android 交叉编译、定向测试、注释密度门禁与真机实测。
 - 真机结论：gRPC 与 h1 请求持续抓包无中断，gRPC 协议显示 HTTP/2.0、响应体 Protobuf 正确解析，应用图标正常显示。

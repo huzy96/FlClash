@@ -9,9 +9,9 @@ in step with upstream.
 
 ## What changed from upstream
 
-- The Rust backend (rope buffer, fold ranges, bracket matching, indent guides,
-  completion words) is the `editor/` module of `plugins/rust_api`, loaded through
-  the app's single `RustLib`; this package has no native build of its own.
+- The text backend (rope buffer, fold ranges, bracket matching, indent guides,
+  completion words) is pure Dart in `lib/code_forge/dart_editor*.dart`; this
+  package has no native build of its own.
 - Vertical layout goes through one row-based `ViewLineLayout` (prefix sums over
   per-line row counts, folded lines take no rows), so scrolling and jumping stay
   logarithmic in large documents.

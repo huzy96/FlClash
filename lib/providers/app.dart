@@ -18,7 +18,7 @@ part 'generated/app.g.dart';
 bool safeMode(Ref ref) => safeModeBuild;
 
 @Riverpod(keepAlive: true)
-AppIconSource? packageIconSource(Ref ref) => app ?? DesktopAppIconSource();
+AppIconSource? packageIconSource(Ref ref) => app;
 
 /// Android: su is there and granted FlClash's last request.
 @Riverpod(keepAlive: true)

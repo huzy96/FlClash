@@ -23,6 +23,13 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
+dependencyResolutionManagement {
+    // flutter_js resolves its QuickJS runtime from JitPack.
+    repositories {
+        maven { url = uri("https://jitpack.io") }
+    }
+}
+
 include(":app")
 include(":core")
 include(":service")

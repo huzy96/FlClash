@@ -12,7 +12,6 @@ SHELL := /bin/bash
 ##> DEVICE=id      run: flutter device to run on
 ##> KIND=name      release-plan: pre (default) or stable
 
-CARGO := env -u all_proxy -u ALL_PROXY CARGO_INCREMENTAL=0 cargo
 KIND ?= pre
 
 PACKAGE := dart tool/package.dart
@@ -21,9 +20,9 @@ PACKAGE_FLAGS = $(if $(ARCH),--arch $(ARCH)) $(if $(FORM),--targets $(FORM)) \
 COMMENT_FILES = $(or $(FILES),$(shell git diff HEAD --name-only --diff-filter=d; git ls-files --others --exclude-standard))
 
 .PHONY: help setup submodules pub-get doctor hooks worktrees \
-	gen gen-watch l10n status-icons frb site \
+	gen gen-watch l10n status-icons site \
 	fmt fmt-check analyze test coverage lint strip-check hooks-test comment-density plugins-check setup-hooks-test \
-	rust-check changelog-verify check \
+	changelog-verify check \
 	core-check core-test \
 	package package-android package-windows package-macos package-linux package-dry manifest \
 	run release-plan clean clean-core
@@ -45,7 +44,7 @@ submodules: ## Update git submodules (Clash.Meta core sources, prism_ui)
 pub-get: ## flutter pub get
 	flutter pub get
 
-doctor: ## Report missing toolchains: Flutter, Go, cargo, NDK, JDK, packaging tools
+doctor: ## Report missing toolchains: Flutter, Go, NDK, JDK, packaging tools
 	bash tool/doctor.sh
 
 hooks: ## Install the pre-commit, pre-push and commit-msg git hooks
@@ -67,9 +66,6 @@ l10n: ## Regenerate lib/l10n from the ARB files
 
 status-icons: ## Regenerate the tray icons
 	dart run tool/generate_status_icons.dart
-
-frb: ## Regenerate the flutter_rust_bridge bindings of plugins/rust_api
-	cd plugins/rust_api && flutter_rust_bridge_codegen generate
 
 site: ## Build the website into build/site
 	bash tool/build_site.sh
@@ -111,12 +107,6 @@ plugins-check: ## Analyze and test every plugin package, as CI does
 
 setup-hooks-test: ## Test the setup_hooks package with dart test
 	cd plugins/setup/setup_hooks && dart test
-
-rust-check: ## Format check and test the Helper and rust_api crates, as CI does
-	$(CARGO) fmt --manifest-path services/helper/Cargo.toml -- --check
-	$(CARGO) fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
-	$(CARGO) test --manifest-path services/helper/Cargo.toml
-	$(CARGO) test --manifest-path plugins/rust_api/rust/Cargo.toml
 
 changelog-verify: ## Check changelog.json and CHANGELOG.md against the commits
 	dart run tool/changelog.dart verify

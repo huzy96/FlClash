@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:rust_api/link.dart';
 
 import 'constant.dart';
 import 'print.dart';
@@ -79,8 +77,7 @@ class LinkManager {
   LinkManager._internal();
 
   @visibleForTesting
-  Stream<Uri> Function() uriLinkStream = () =>
-      Platform.isAndroid ? androidLinks() : desktopLinks();
+  Stream<Uri> Function() uriLinkStream = () => androidLinks();
 
   Future<void> initAppLinksListen(
     Function(String url) installConfigCallBack,

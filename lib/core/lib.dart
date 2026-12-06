@@ -6,7 +6,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import 'desktop/model.dart';
+import 'lifecycle.dart';
 import 'interface.dart';
 import 'method.dart';
 import 'spill.dart';

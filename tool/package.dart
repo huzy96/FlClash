@@ -265,7 +265,7 @@ Future<int> _package(ArgResults results, List<String> arguments) async {
     throw PackageError(
       'pubspec.yaml sets hooks.user_defines.<package>.build_assets: false for '
       '${skipped.join(', ')}; a package built this way would ship whatever is '
-      'left in libclash/ and no Rust library. Restore "build_assets: true".',
+      'left in libclash/ and no freshly built Core. Restore "build_assets: true".',
     );
   }
 

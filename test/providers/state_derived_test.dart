@@ -372,10 +372,7 @@ void main() {
       mobile.map((item) => item.label),
       containsAll([PageLabel.dashboard, PageLabel.profiles, PageLabel.tools]),
     );
-    expect(
-      mobile.map((item) => item.label),
-      isNot(contains(PageLabel.requests)),
-    );
+    expect(mobile.map((item) => item.label), contains(PageLabel.requests));
 
     container
         .read(viewSizeProvider.notifier)
@@ -397,8 +394,8 @@ void main() {
     expect(container.read(navigationStateProvider).currentIndex, 0);
   });
 
-  test('requests joins the mobile bar only while HTTP is captured, and '
-      'stays in the desktop sidebar either way', () {
+  test('requests stays in the mobile bar and desktop sidebar regardless of '
+      'capture', () {
     container
         .read(currentPageLabelProvider.notifier)
         .toPage(PageLabel.requests);
@@ -423,16 +420,15 @@ void main() {
               ),
             );
         final reason = 'decrypting: $enable, capturing: $capture';
-        final joinsBar = enable && capture;
 
         container
             .read(viewSizeProvider.notifier)
             .update((_) => Size(maxMobileWidth.toDouble(), 800));
-        expect(bar().contains(PageLabel.requests), joinsBar, reason: reason);
-        expect(tools().contains(PageLabel.requests), !joinsBar, reason: reason);
+        expect(bar(), contains(PageLabel.requests), reason: reason);
+        expect(tools().contains(PageLabel.requests), isFalse, reason: reason);
         expect(
           container.read(shownPageLabelProvider),
-          joinsBar ? PageLabel.requests : bar().first,
+          PageLabel.requests,
           reason: reason,
         );
 

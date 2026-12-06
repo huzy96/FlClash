@@ -412,6 +412,16 @@ enum KeyboardModifier {
   const KeyboardModifier(this.physicalKeys);
 }
 
+const primaryHotKeyModifiers = {
+  KeyboardModifier.control,
+  KeyboardModifier.alt,
+  KeyboardModifier.shift,
+  KeyboardModifier.meta,
+};
+
+bool isValidHotKey(Set<KeyboardModifier> modifiers, int? key) =>
+    key != null && modifiers.any(primaryHotKeyModifiers.contains);
+
 enum HotAction {
   start,
   view,

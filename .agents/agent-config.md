@@ -1,5 +1,7 @@
 # Agent Configuration Model
 
+> Android-only branch: the nested `plugins/rust_api/CLAUDE.md` mentioned below no longer exists.
+
 Use the smallest durable surface that matches the job.
 
 ## Surfaces

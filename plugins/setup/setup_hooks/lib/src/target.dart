@@ -1,5 +1,3 @@
-import 'package:code_assets/code_assets.dart';
-
 import 'error.dart';
 
 class Target {
@@ -36,42 +34,10 @@ class Target {
     throw BuildException('No $platform Core target for GOARCH $goarch');
   }
 
-  bool get hasHelper => goos == 'linux' || goos == 'windows';
-
   String get executableExtension => goos == 'windows' ? '.exe' : '';
 
   String get platformDir => goos == 'darwin' ? 'macos' : goos;
 
-  String get rustTriple {
-    final arch = switch (goarch) {
-      'amd64' => 'x86_64',
-      'arm64' => 'aarch64',
-      _ => throw BuildException('No Rust target for $this'),
-    };
-    return switch (goos) {
-      'windows' => '$arch-pc-windows-msvc',
-      'linux' => '$arch-unknown-linux-gnu',
-      _ => throw BuildException('No Rust target for $this'),
-    };
-  }
-
   @override
   String toString() => '$goos/$goarch';
-}
-
-String rustTargetTriple(CodeConfig code) {
-  final arch = switch (code.targetArchitecture) {
-    Architecture.arm64 => 'aarch64',
-    Architecture.x64 => 'x86_64',
-    Architecture.arm when code.targetOS == OS.android => 'armv7',
-    final other => throw BuildException('No Rust target for $other'),
-  };
-  return switch (code.targetOS) {
-    OS.android when arch == 'armv7' => 'armv7-linux-androideabi',
-    OS.android => '$arch-linux-android',
-    OS.macOS => '$arch-apple-darwin',
-    OS.linux => '$arch-unknown-linux-gnu',
-    OS.windows => '$arch-pc-windows-msvc',
-    final other => throw BuildException('No Rust target for $other'),
-  };
 }

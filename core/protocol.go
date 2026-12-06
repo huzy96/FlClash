@@ -82,6 +82,7 @@ const (
 	mitmQueryMethod               CoreMethod = "mitm.query"
 	mitmExchangeMethod            CoreMethod = "mitm.exchange"
 	mitmBodyMethod                CoreMethod = "mitm.body"
+	mitmTranscodeCharsetMethod    CoreMethod = "mitm.transcodeCharset"
 
 	// The envelope of a batch of events, which the Core sends and never receives.
 	messageMethod CoreMethod = "message"

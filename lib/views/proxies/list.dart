@@ -90,8 +90,8 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView>
     final groups = _strategiesExpanded
         ? state.groups
         : state.groups
-            .where((group) => group.type == GroupType.Selector)
-            .toList();
+              .where((group) => group.type == GroupType.Selector)
+              .toList();
     final offsets = <double>[];
     final rowExtent = getRowExtent(state.proxyCardType);
     final columnOffsets = List.filled(_groupColumns, 0.0);
@@ -1052,10 +1052,7 @@ class _SectionHeader extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.callout.of(
-                        context,
-                        emphasized: true,
-                      ),
+                      style: AppTextStyle.callout.of(context, emphasized: true),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1433,9 +1430,9 @@ class _ReadOnlyNodeCard extends StatelessWidget {
               proxy.type,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.footnote.of(context).copyWith(
-                color: colorScheme.onSurface.opacity80,
-              ),
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: colorScheme.onSurface.opacity80),
             ),
           ],
         ),

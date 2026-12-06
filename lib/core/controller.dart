@@ -18,9 +18,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
   static CoreController? _instance;
 
   factory CoreController() {
-    return _instance ??= CoreController._(
-      system.isAndroid ? coreLib! : coreService!,
-    );
+    return _instance ??= CoreController._(coreLib!);
   }
 
   @visibleForTesting
@@ -43,7 +41,6 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (!isExists) {
       await homeDir.create(recursive: true);
     }
-    await system.grantHomeDirAccess(homePath);
   }
 
   static Future<void> initGeo() async {

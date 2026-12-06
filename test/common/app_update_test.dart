@@ -108,11 +108,4 @@ void main() {
       sha256.convert(utf8.encode('package')).toString(),
     );
   });
-
-  test('windowsUpdateArguments installs silently on behalf of a pid', () {
-    final arguments = windowsUpdateArguments(4242).split(' ');
-
-    expect(arguments, containsAll(['/SILENT', '/SUPPRESSMSGBOXES']));
-    expect(arguments, contains('/updatefrom=4242'));
-  });
 }

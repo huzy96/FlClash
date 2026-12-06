@@ -1,5 +1,7 @@
 # Flutter Upgrade Checklist
 
+> Android-only branch: the macOS/Linux/Windows window workarounds below are historical; only the Android entries still apply.
+
 Read this before changing `FLUTTER_VERSION` in `.github/workflows/build.yaml` or `.fvmrc`. Each entry is a
 workaround tied to a Flutter bug: what it does, where it lives, and what has to be true before it can go. Remove an
 entry together with its workaround; add one whenever a new workaround is pinned to the SDK.

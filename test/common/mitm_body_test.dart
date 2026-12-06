@@ -187,7 +187,7 @@ void main() {
   group('charset', () {
     const gbk = [0xc4, 0xe3, 0xba, 0xc3];
 
-    test('a declared charset is left for Rust to read', () {
+    test('a declared charset is kept for the Core to transcode', () {
       expect(_read(gbk, contentType: 'text/plain; charset=GBK').charset, 'gbk');
       expect(_read(gbk, contentType: 'text/plain').charset, '');
       expect(
@@ -206,7 +206,7 @@ void main() {
       );
     });
 
-    test('the text Rust read takes the place of the bytes', () {
+    test('the text the Core read takes the place of the bytes', () {
       final content = _read(gbk, contentType: 'text/plain; charset=gbk');
       final read = readMitmCharsetText((
         content,

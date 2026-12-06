@@ -25,10 +25,7 @@ void main() {
   });
 
   List<PageLabel> labelsFor(NavigationItemMode mode) => [
-    for (final item in navigation.getItems(
-      openLogs: true,
-      hasProxies: true,
-    ))
+    for (final item in navigation.getItems(openLogs: true, hasProxies: true))
       if (item.modes.contains(mode)) item.label,
   ];
 
