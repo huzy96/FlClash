@@ -9,17 +9,21 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"core/mitm"
+	"core/script"
 
 	"github.com/andybalholm/brotli"
 	MH "github.com/metacubex/http"
@@ -32,8 +36,6 @@ import (
 	"github.com/metacubex/mihomo/log"
 	utls "github.com/metacubex/utls"
 )
-
-const mitmBodyLimit = 1 << 20
 
 var mitmIntercept atomic.Bool
 
@@ -234,6 +236,17 @@ func mitmHost(md *C.Metadata) string {
 		return md.DstIP.String()
 	}
 	return ""
+}
+
+// displayURL is the URL every rule and script pattern matches and every
+// capture shows. Default ports stay implicit, so a Surge pattern written for
+// `example.com/path` matches the usual https exchange; non-default ports
+// keep their explicit `:port`.
+func displayURL(scheme, host, port, requestURI string) string {
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		return scheme + "://" + host + requestURI
+	}
+	return scheme + "://" + host + ":" + port + requestURI
 }
 
 func appFromMetadata(md *C.Metadata) *mitm.App {
@@ -470,6 +483,11 @@ func (m *mitmTunnel) serveH2(conn net.Conn, md *C.Metadata, session *upstreamSes
 	handler := MH.HandlerFunc(func(w MH.ResponseWriter, r *MH.Request) {
 		resp, closeAfter := m.roundTripH2(r, md, session)
 		if resp == nil {
+			// An aborted request takes the whole connection down; leaving
+			// the stream open would hang the client.
+			if closeAfter {
+				_ = conn.Close()
+			}
 			return
 		}
 		writeH2Response(w, resp)
@@ -526,8 +544,11 @@ func writeH2Response(w MH.ResponseWriter, resp *http.Response) {
 func (m *mitmTunnel) roundTrip(req *http.Request, md *C.Metadata, scheme string, upstreamProto string, session *upstreamSession) (*http.Response, bool) {
 	host := mitmHost(md)
 	port := strconv.Itoa(int(md.DstPort))
-	rawURL := scheme + "://" + host + ":" + port + req.URL.RequestURI()
+	// rawURL is the original URL every rule matches; URL rewrite targets only
+	// change where the upstream request goes, never what later rules match.
+	rawURL := displayURL(scheme, host, port, req.URL.RequestURI())
 	engine := mitmEngine()
+	scripts := mitmScripts()
 	// The capture must record the protocol the client actually used on this
 	// request. `upstreamProto` only selects the forwarding path; borrowing it
 	// for the label would mark every request on an h2 connection as HTTP/2,
@@ -552,32 +573,144 @@ func (m *mitmTunnel) roundTrip(req *http.Request, md *C.Metadata, scheme string,
 		mitmState.store.Complete(id, func(*mitm.Exchange) {})
 	}()
 
-	target, action, status, _ := engine.RewriteURL(rawURL)
-	if strings.HasPrefix(action, "reject") {
-		x.Actions = append(x.Actions, mitm.Action{Kind: "reject", Phase: "request", Detail: action})
-		return syntheticResponse(req, action), false
-	}
-	if status != 0 {
-		x.Actions = append(x.Actions, mitm.Action{Kind: "redirect", Phase: "request", Detail: target})
-		return redirectResponse(req, target, status), false
-	}
-
+	// 1. Request Header Rewrite, every matching rule in order.
 	requestHeaders := map[string][]string(req.Header)
-	kinds := engine.RewriteRequestHeaders(rawURL, requestHeaders)
-	for _, kind := range kinds {
+	for _, kind := range engine.ApplyRequestHeaders(rawURL, requestHeaders) {
 		x.Actions = append(x.Actions, mitm.Action{Kind: kind, Phase: "request"})
 	}
 	req.Header = http.Header(requestHeaders)
+	x.RequestHeader = requestHeaders
 
-	body, err := io.ReadAll(io.LimitReader(req.Body, mitmBodyLimit))
-	if err != nil {
-		body = nil
+	// 2. URL stage: the first terminating action short-circuits, otherwise
+	// the first valid replacement wins and never chains.
+	switch decision := engine.DecideURL(rawURL); decision.Action {
+	case mitm.URLReject:
+		x.Actions = append(x.Actions, mitm.Action{Kind: "reject", Phase: "request"})
+		return nil, true
+	case mitm.URLReject200:
+		x.Actions = append(x.Actions, mitm.Action{Kind: "reject-200", Phase: "request"})
+		return reject200Response(req), false
+	case mitm.URLRedirect:
+		x.Actions = append(x.Actions, mitm.Action{Kind: "redirect", Phase: "request", Detail: decision.Target})
+		return redirectResponse(req, decision.Target, decision.Status), false
+	case mitm.URLReplace:
+		x.Actions = append(x.Actions, mitm.Action{Kind: "url-replace", Phase: "request", Detail: decision.Target})
+		authority := host + ":" + port
+		targetHost, targetPort, targetScheme, changed, err := applyURLTarget(req, authority, decision.Target)
+		if err != nil {
+			log.Warnln("[MITM] url rewrite target rejected for %s: %v", rawURL, err)
+			break
+		}
+		x.URL = decision.Target
+		if changed {
+			// The TLS session to the original origin cannot carry a request
+			// for another host: fall back to a fresh HTTP/1.1 session.
+			host, port, scheme = targetHost, targetPort, targetScheme
+			upstreamProto = "http/1.1"
+			session = nil
+		}
 	}
-	if req.Body != nil {
-		_ = req.Body.Close()
+
+	// 3. Request body: buffered when a body rule matches or the matched
+	// request script declared requires-body, and the protocol allows a
+	// full-body action; otherwise streamed untouched.
+	var requestEntry *script.Entry
+	if scripts != nil {
+		requestEntry = scripts.MatchRequest(rawURL)
 	}
-	x.RequestSize = len(body)
-	mitmState.store.PutBody(id, false, body)
+	scriptNeedsBody := requestEntry != nil && requestEntry.Spec.RequiresBody
+	var body []byte
+	buffered := false
+	if mayRewriteRequestBody(engine, rawURL, req) || (scriptNeedsBody && requestBodyProtocolOK(req)) {
+		raw, complete, err := bufferBody(req.Body, mitm.RawBodyLimit)
+		if err != nil {
+			x.Error = err.Error()
+			return errorResponse(req, http.StatusBadGateway), true
+		}
+		if !complete {
+			req.Body = reassembleBody(raw, req.Body)
+			if scriptNeedsBody {
+				x.Actions = append(x.Actions, mitm.Action{Kind: "script-skip", Phase: "request", Detail: requestEntry.Spec.Name + ": body over the buffer limit"})
+				requestEntry = nil
+			}
+		} else {
+			buffered = true
+			body = m.rewriteRequestBody(engine, rawURL, req, raw, x)
+		}
+	}
+
+	// 3.5. Request script: the first matching http-request script runs after
+	// the declarative stages. It sees the post-rule request and may rewrite,
+	// mock or abort; any failure fails open onto the unscripted request.
+	var httpContext *script.HTTPContext
+	if requestEntry != nil {
+		httpContext = &script.HTTPContext{
+			URL:     displayURL(scheme, host, port, req.URL.RequestURI()),
+			Method:  req.Method,
+			Headers: map[string][]string(req.Header.Clone()),
+			Binary:  requestEntry.Spec.BinaryBodyMode,
+		}
+		if scriptNeedsBody {
+			decoded, ok := decodeBodyBounded(body, req.Header.Get("Content-Encoding"))
+			if !ok {
+				x.Actions = append(x.Actions, mitm.Action{Kind: "script-skip", Phase: "request", Detail: requestEntry.Spec.Name + ": body not decodable"})
+				requestEntry = nil
+			} else {
+				httpContext.Body = decoded
+				httpContext.HasBody = true
+			}
+		}
+	}
+	if requestEntry != nil {
+		x.Actions = append(x.Actions, mitm.Action{Kind: "script", Phase: "request", Detail: requestEntry.Spec.Name})
+		res, scriptErr := runMitmScript(req.Context(), m.Tunnel, requestEntry, script.Config{
+			Trigger: script.TriggerHTTPRequest,
+			Request: httpContext,
+			Timeout: requestEntry.Spec.Timeout,
+		})
+		switch {
+		case scriptErr != nil:
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script-error", Phase: "request", Detail: requestEntry.Spec.Name + ": " + scriptErr.Error()})
+			log.Warnln("[MITM] request script %s failed for %s: %v", requestEntry.Spec.Name, rawURL, scriptErr)
+		case res.Abort:
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script-abort", Phase: "request", Detail: requestEntry.Spec.Name})
+			return nil, true
+		case res.Synthetic != nil:
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script-response", Phase: "request", Detail: requestEntry.Spec.Name})
+			resp := syntheticScriptResponse(req, res.Synthetic)
+			recordSynthetic(x, id, resp, res.Synthetic.Body)
+			return resp, false
+		default:
+			if res.URL != nil {
+				targetHost, targetPort, targetScheme, changed, applyErr := applyURLTarget(req, host+":"+port, *res.URL)
+				if applyErr != nil {
+					log.Warnln("[MITM] script %s url target rejected for %s: %v", requestEntry.Spec.Name, rawURL, applyErr)
+				} else {
+					x.URL = *res.URL
+					if changed {
+						host, port, scheme = targetHost, targetPort, targetScheme
+						upstreamProto = "http/1.1"
+						session = nil
+					}
+				}
+			}
+			if res.Method != nil {
+				req.Method = *res.Method
+			}
+			if res.Headers != nil {
+				req.Header = http.Header(res.Headers)
+			}
+			if res.Body != nil {
+				buffered = true
+				body = res.Body
+				finalizeBodyRewrite(req.Header, body)
+			}
+		}
+	}
+	if buffered {
+		x.RequestSize = len(body)
+		mitmState.store.PutBody(id, false, body)
+	}
 
 	if session == nil {
 		left, right := N.Pipe()
@@ -592,13 +725,15 @@ func (m *mitmTunnel) roundTrip(req *http.Request, md *C.Metadata, scheme string,
 		defer session.close()
 	}
 
+	sendBody, sendLength := requestBodyForSend(req, buffered, body)
+
 	var resp *http.Response
 	if upstreamProto == "h2" {
 		cc, err := session.h2ClientConn(host, x)
 		if err != nil {
 			return errorResponse(req, http.StatusBadGateway), false
 		}
-		resp = m.h2RoundTripOnConn(cc, host, req, body, x)
+		resp = m.h2RoundTripOnConn(cc, host, req, sendBody, sendLength, x)
 		if resp == nil {
 			return errorResponse(req, http.StatusBadGateway), false
 		}
@@ -608,65 +743,329 @@ func (m *mitmTunnel) roundTrip(req *http.Request, md *C.Metadata, scheme string,
 		out.URL.Scheme = ""
 		out.URL.Host = ""
 		out.Host = outboundHost(req, host)
-		out.Body = io.NopCloser(bytes.NewReader(body))
-		out.ContentLength = int64(len(body))
+		out.Body = sendBody
+		out.ContentLength = sendLength
 		removeHopByHop(out.Header)
 		if err := out.Write(session.conn); err != nil {
 			x.Error = err.Error()
 			return errorResponse(req, http.StatusBadGateway), true
 		}
 
+		var err error
 		resp, err = http.ReadResponse(session.reader, out)
 		if err != nil {
 			x.Error = err.Error()
 			return errorResponse(req, http.StatusBadGateway), true
 		}
 	}
+
+	// 4. Response Header Rewrite.
 	responseHeaders := map[string][]string(resp.Header)
-	responseKinds := engine.RewriteResponseHeaders(rawURL, responseHeaders)
-	for _, kind := range responseKinds {
+	for _, kind := range engine.ApplyResponseHeaders(rawURL, responseHeaders) {
 		x.Actions = append(x.Actions, mitm.Action{Kind: kind, Phase: "response"})
 	}
 	resp.Header = http.Header(responseHeaders)
 
-	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, mitmBodyLimit))
+	// 5. Response body and response script, with the same conditional
+	// buffering as the request. The script runs after the declarative
+	// rewrite; any failure fails open onto the unscripted response.
+	var responseEntry *script.Entry
+	if scripts != nil {
+		responseEntry = scripts.MatchResponse(rawURL)
+	}
+	declarativeBody := mayRewriteResponseBody(engine, rawURL, req, resp)
+	scriptBuffer := responseEntry != nil && responseEntry.Spec.RequiresBody && responseBodyProtocolOK(req, resp)
+	recordResponse := func() {
+		x.Status = resp.StatusCode
+		x.Reason = resp.Status
+		x.ResponseHeader = map[string][]string(resp.Header)
+		x.TTFB = int(time.Since(x.Start).Milliseconds())
+	}
+	if !declarativeBody && !scriptBuffer {
+		if responseEntry != nil {
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script", Phase: "response", Detail: responseEntry.Spec.Name})
+			if replaced := runResponseScript(req.Context(), m.Tunnel, responseEntry, resp, nil, false, x); replaced != nil {
+				resp.Body = io.NopCloser(bytes.NewReader(replaced))
+				resp.ContentLength = int64(len(replaced))
+				x.ResponseSize = len(replaced)
+				mitmState.store.PutBody(id, true, replaced)
+			}
+		}
+		recordResponse()
+		return resp, resp.Close
+	}
+	raw, complete, err := bufferBody(resp.Body, mitm.RawBodyLimit)
 	if err != nil {
-		responseBody = nil
+		// A failed network read is not fail-open territory: the buffered
+		// prefix must never be written back as if it were the whole body.
+		x.Error = err.Error()
+		return errorResponse(req, http.StatusBadGateway), true
 	}
-	_ = resp.Body.Close()
-	if len(resp.Trailer) > 0 {
-		x.ResponseTrailer = map[string][]string(resp.Trailer)
+	if !complete {
+		resp.Body = reassembleBody(raw, resp.Body)
+		if scriptBuffer {
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script-skip", Phase: "response", Detail: responseEntry.Spec.Name + ": body over the buffer limit"})
+		}
+		recordResponse()
+		return resp, resp.Close
 	}
-	decoded, ok := decodeBody(responseBody, resp.Header.Get("Content-Encoding"))
-	if ok {
-		responseBody = decoded
-		resp.Header.Del("Content-Encoding")
+	responseBody := rewriteResponseBody(engine, rawURL, resp, raw, x)
+	if responseEntry != nil {
+		scriptView, hasBody, skip := []byte(nil), false, false
+		if responseEntry.Spec.RequiresBody {
+			decoded, ok := decodeBodyBounded(responseBody, resp.Header.Get("Content-Encoding"))
+			if !ok {
+				skip = true
+				x.Actions = append(x.Actions, mitm.Action{Kind: "script-skip", Phase: "response", Detail: responseEntry.Spec.Name + ": body not decodable"})
+			} else {
+				scriptView, hasBody = decoded, true
+			}
+		}
+		if !skip {
+			x.Actions = append(x.Actions, mitm.Action{Kind: "script", Phase: "response", Detail: responseEntry.Spec.Name})
+			if replaced := runResponseScript(req.Context(), m.Tunnel, responseEntry, resp, scriptView, hasBody, x); replaced != nil {
+				responseBody = replaced
+			}
+		}
 	}
-	rewrittenBody, bodyKinds := engine.RewriteResponseBody(rawURL, responseBody)
-	for _, kind := range bodyKinds {
-		x.Actions = append(x.Actions, mitm.Action{Kind: kind, Phase: "response"})
-	}
-	responseBody = rewrittenBody
 	x.ResponseSize = len(responseBody)
 	mitmState.store.PutBody(id, true, responseBody)
 
 	resp.Body = io.NopCloser(bytes.NewReader(responseBody))
 	resp.ContentLength = int64(len(responseBody))
-	resp.Header.Set("Content-Length", strconv.Itoa(len(responseBody)))
 	removeHopByHop(resp.Header)
-	resp.Header.Del("Transfer-Encoding")
 
-	x.Status = resp.StatusCode
-	x.Reason = resp.Status
-	x.ResponseHeader = map[string][]string(resp.Header)
-	x.TTFB = int(time.Since(x.Start).Milliseconds())
+	recordResponse()
 	return resp, resp.Close
+}
+
+// runResponseScript executes the matched http-response script and applies
+// its result to resp: status and headers replace, a returned body reframes
+// as identity. It returns the replacement body, or nil when the script left
+// the body alone (and on any failure, which fails open).
+func runResponseScript(ctx context.Context, tunnel C.Tunnel, entry *script.Entry, resp *http.Response, body []byte, hasBody bool, x *mitm.Exchange) []byte {
+	scriptContext := &script.ResponseContext{
+		Status:  resp.StatusCode,
+		Headers: map[string][]string(resp.Header.Clone()),
+		Body:    body,
+		HasBody: hasBody,
+		Binary:  entry.Spec.BinaryBodyMode,
+	}
+	res, err := runMitmScript(ctx, tunnel, entry, script.Config{
+		Trigger:  script.TriggerHTTPResponse,
+		Response: scriptContext,
+		Timeout:  entry.Spec.Timeout,
+	})
+	if err != nil {
+		x.Actions = append(x.Actions, mitm.Action{Kind: "script-error", Phase: "response", Detail: entry.Spec.Name + ": " + err.Error()})
+		log.Warnln("[MITM] response script %s failed: %v", entry.Spec.Name, err)
+		return nil
+	}
+	if res.Status != nil {
+		resp.StatusCode = *res.Status
+		resp.Status = fmt.Sprintf("%d %s", *res.Status, http.StatusText(*res.Status))
+	}
+	if res.Headers != nil {
+		resp.Header = http.Header(res.Headers)
+	}
+	if res.Body != nil {
+		finalizeBodyRewrite(resp.Header, res.Body)
+		return res.Body
+	}
+	return nil
+}
+
+// rewriteRequestBody decodes, applies the request body rules and reframes on
+// success. Any failure returns the untouched raw bytes with the original
+// headers still in place.
+func (m *mitmTunnel) rewriteRequestBody(engine *mitm.Engine, rawURL string, req *http.Request, raw []byte, x *mitm.Exchange) []byte {
+	decoded, ok := decodeBodyBounded(raw, req.Header.Get("Content-Encoding"))
+	if !ok || !utf8.Valid(decoded) {
+		return raw
+	}
+	next, kinds := engine.ApplyRequestBody(rawURL, decoded)
+	for _, kind := range kinds {
+		x.Actions = append(x.Actions, mitm.Action{Kind: kind, Phase: "request"})
+	}
+	if len(kinds) == 0 || bytes.Equal(next, decoded) {
+		return raw
+	}
+	finalizeBodyRewrite(req.Header, next)
+	req.ContentLength = int64(len(next))
+	return next
+}
+
+// rewriteResponseBody is the response twin of rewriteRequestBody.
+func rewriteResponseBody(engine *mitm.Engine, rawURL string, resp *http.Response, raw []byte, x *mitm.Exchange) []byte {
+	decoded, ok := decodeBodyBounded(raw, resp.Header.Get("Content-Encoding"))
+	if !ok || !utf8.Valid(decoded) {
+		return raw
+	}
+	next, kinds := engine.ApplyResponseBody(rawURL, decoded)
+	for _, kind := range kinds {
+		x.Actions = append(x.Actions, mitm.Action{Kind: kind, Phase: "response"})
+	}
+	if len(kinds) == 0 || bytes.Equal(next, decoded) {
+		return raw
+	}
+	finalizeBodyRewrite(resp.Header, next)
+	return next
+}
+
+// requestBodyProtocolOK is the request-side protocol matrix: chunked
+// requests, Expect: 100-continue and declared trailers skip body actions.
+func requestBodyProtocolOK(req *http.Request) bool {
+	if req.Body == nil || len(req.TransferEncoding) > 0 || req.ContentLength < 0 {
+		return false
+	}
+	return req.Header.Get("Expect") == "" && len(req.Trailer) == 0
+}
+
+// mayRewriteRequestBody adds the rule check to the request-side matrix.
+func mayRewriteRequestBody(engine *mitm.Engine, rawURL string, req *http.Request) bool {
+	return requestBodyProtocolOK(req) && engine.MayRewriteRequestBody(rawURL)
+}
+
+// responseBodyProtocolOK is the response-side matrix: HEAD, 1xx, 204, 304,
+// 206, trailers, SSE, gRPC and upgrade responses stay streaming.
+func responseBodyProtocolOK(req *http.Request, resp *http.Response) bool {
+	if resp.Body == nil || req.Method == http.MethodHead {
+		return false
+	}
+	if (resp.StatusCode >= 100 && resp.StatusCode < 200) || resp.StatusCode == http.StatusNoContent ||
+		resp.StatusCode == http.StatusNotModified || resp.StatusCode == http.StatusPartialContent {
+		return false
+	}
+	if len(resp.Trailer) > 0 {
+		return false
+	}
+	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
+	return !strings.Contains(contentType, "text/event-stream") && !strings.Contains(contentType, "application/grpc")
+}
+
+// mayRewriteResponseBody adds the rule check to the response-side matrix.
+func mayRewriteResponseBody(engine *mitm.Engine, rawURL string, req *http.Request, resp *http.Response) bool {
+	return responseBodyProtocolOK(req, resp) && engine.MayRewriteResponseBody(rawURL)
+}
+
+// bufferBody reads up to limit bytes. On overflow it returns the prefix with
+// complete=false and leaves rc open for reassembly; on a network error the
+// stream is no longer trustworthy and the caller aborts the exchange.
+func bufferBody(rc io.ReadCloser, limit int64) (data []byte, complete bool, err error) {
+	data, err = io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		_ = rc.Close()
+		return nil, false, err
+	}
+	if int64(len(data)) > limit {
+		return data, false, nil
+	}
+	_ = rc.Close()
+	return data, true, nil
+}
+
+type reassembledBody struct {
+	io.Reader
+	closer io.Closer
+}
+
+func (b *reassembledBody) Close() error { return b.closer.Close() }
+
+// reassembleBody restores the original byte stream exactly: the buffered
+// prefix followed by the unread remainder, never a truncated writeback.
+func reassembleBody(prefix []byte, rc io.ReadCloser) io.ReadCloser {
+	return &reassembledBody{Reader: io.MultiReader(bytes.NewReader(prefix), rc), closer: rc}
+}
+
+// finalizeBodyRewrite reframes a modified body as identity: the content
+// encoding and every validator that no longer matches the bytes go away and
+// the length is recomputed.
+func finalizeBodyRewrite(h http.Header, body []byte) {
+	h.Del("Content-Encoding")
+	h.Del("Transfer-Encoding")
+	for _, key := range []string{"ETag", "Content-Md5", "Digest", "Content-Digest"} {
+		h.Del(key)
+	}
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+}
+
+// decodeBodyBounded decodes one single content encoding under the decoded
+// limit. Unknown, layered or oversized encodings simply do not decode, which
+// the caller treats as "skip the body action".
+func decodeBodyBounded(data []byte, encoding string) ([]byte, bool) {
+	if strings.TrimSpace(encoding) == "" {
+		return data, true
+	}
+	var reader io.Reader
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
+	case "gzip":
+		gz, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return nil, false
+		}
+		defer gz.Close()
+		reader = gz
+	case "deflate":
+		reader = flate.NewReader(bytes.NewReader(data))
+	case "br":
+		reader = brotli.NewReader(bytes.NewReader(data))
+	default:
+		return nil, false
+	}
+	decoded, err := io.ReadAll(io.LimitReader(reader, mitm.DecodedBodyLimit+1))
+	if err != nil || len(decoded) > mitm.DecodedBodyLimit {
+		return nil, false
+	}
+	return decoded, true
+}
+
+func requestBodyForSend(req *http.Request, buffered bool, body []byte) (io.ReadCloser, int64) {
+	if !buffered {
+		return req.Body, req.ContentLength
+	}
+	return io.NopCloser(bytes.NewReader(body)), int64(len(body))
+}
+
+// applyURLTarget applies a URL rewrite target to the request and reports the
+// origin it lands on, so the caller can open a fresh session when the host
+// changed. Path-only replacements stay on the original origin.
+func applyURLTarget(req *http.Request, originalAuthority, target string) (host, port, scheme string, changed bool, err error) {
+	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+		ref, parseErr := url.Parse(target)
+		if parseErr != nil {
+			return "", "", "", false, parseErr
+		}
+		req.URL.Path = ref.Path
+		req.URL.RawPath = ref.RawPath
+		req.URL.RawQuery = ref.RawQuery
+		req.URL.ForceQuery = ref.ForceQuery
+		return "", "", "", false, nil
+	}
+	u, parseErr := url.Parse(target)
+	if parseErr != nil {
+		return "", "", "", false, parseErr
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return "", "", "", false, errors.New("rewrite target is not an absolute http(s) URL")
+	}
+	req.URL = u
+	req.Host = u.Host
+	targetPort := u.Port()
+	if targetPort == "" {
+		if u.Scheme == "https" {
+			targetPort = "443"
+		} else {
+			targetPort = "80"
+		}
+	}
+	return u.Hostname(), targetPort, u.Scheme, !strings.EqualFold(u.Hostname()+":"+targetPort, originalAuthority), nil
 }
 
 // h2RoundTripOnConn sends one request over a shared HTTP/2 client connection.
 // The caller owns cc's lifetime and must not close it per request: h2 streams
-// are multiplexed and subsequent requests depend on the same connection.
-func (m *mitmTunnel) h2RoundTripOnConn(cc *MH.ClientConn, host string, req *http.Request, body []byte, x *mitm.Exchange) *http.Response {
+// are multiplexed and subsequent requests depend on the same connection. The
+// body streams through untouched; buffering decisions belong to roundTrip.
+func (m *mitmTunnel) h2RoundTripOnConn(cc *MH.ClientConn, host string, req *http.Request, body io.ReadCloser, length int64, x *mitm.Exchange) *http.Response {
 	urlCopy := *req.URL
 	if urlCopy.Host == "" {
 		urlCopy.Host = net.JoinHostPort(outboundHost(req, host), "443")
@@ -678,8 +1077,8 @@ func (m *mitmTunnel) h2RoundTripOnConn(cc *MH.ClientConn, host string, req *http
 		Method:        req.Method,
 		URL:           &urlCopy,
 		Header:        MH.Header(req.Header.Clone()),
-		Body:          io.NopCloser(bytes.NewReader(body)),
-		ContentLength: int64(len(body)),
+		Body:          body,
+		ContentLength: length,
 		Host:          outboundHost(req, host),
 		Proto:         "HTTP/2.0",
 		ProtoMajor:    2,
@@ -698,15 +1097,11 @@ func (m *mitmTunnel) h2RoundTripOnConn(cc *MH.ClientConn, host string, req *http
 		log.Warnln("[MITM] h2 round trip failed for %s %s: %v", req.Method, host, err)
 		return nil
 	}
-	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, mitmBodyLimit))
-	_ = resp.Body.Close()
-	if readErr != nil {
-		x.Error = readErr.Error()
-	}
+	// The h2 transport replaces resp.Trailer after the stream ends, so the
+	// values only exist once the body reaches EOF. Pre-allocate the outbound
+	// map and have the body wrapper copy trailers into it in place on
+	// EOF/Close; readers must consume the body before consulting Trailer.
 	trailer := http.Header{}
-	for key, values := range resp.Trailer {
-		trailer[key] = append([]string(nil), values...)
-	}
 	return &http.Response{
 		Status:        resp.Status,
 		StatusCode:    resp.StatusCode,
@@ -714,16 +1109,52 @@ func (m *mitmTunnel) h2RoundTripOnConn(cc *MH.ClientConn, host string, req *http
 		ProtoMajor:    resp.ProtoMajor,
 		ProtoMinor:    resp.ProtoMinor,
 		Header:        http.Header(resp.Header.Clone()),
-		Body:          io.NopCloser(bytes.NewReader(respBody)),
-		ContentLength: int64(len(respBody)),
+		Body:          &trailerSyncBody{ReadCloser: resp.Body, src: resp, dst: trailer},
+		ContentLength: resp.ContentLength,
 		Trailer:       trailer,
 		Close:         resp.Close,
 	}
 }
 
+// trailerSyncBody copies the h2 response's trailers into dst once the stream
+// is fully consumed or closed, so callers reading the pre-allocated Trailer
+// map after body EOF see the final values.
+type trailerSyncBody struct {
+	io.ReadCloser
+	src  *MH.Response
+	dst  http.Header
+	done bool
+}
+
+func (b *trailerSyncBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil {
+		b.sync()
+	}
+	return n, err
+}
+
+func (b *trailerSyncBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.sync()
+	return err
+}
+
+func (b *trailerSyncBody) sync() {
+	if b.done {
+		return
+	}
+	b.done = true
+	for key, values := range b.src.Trailer {
+		b.dst[key] = append([]string(nil), values...)
+	}
+}
+
 // h2RoundTripOn builds a throwaway client connection for a single request.
 // It is used by tests that own conn and expect it closed when the call ends.
-func (m *mitmTunnel) h2RoundTripOn(conn net.Conn, host string, req *http.Request, body []byte, x *mitm.Exchange) *http.Response {
+// The connection stays open until the response body reaches EOF or is
+// closed: closing it earlier aborts the stream the caller is still reading.
+func (m *mitmTunnel) h2RoundTripOn(conn net.Conn, host string, req *http.Request, body io.ReadCloser, length int64, x *mitm.Exchange) *http.Response {
 	protocols := &MH.Protocols{}
 	protocols.SetUnencryptedHTTP2(true)
 	transport := &MH.Transport{
@@ -737,11 +1168,38 @@ func (m *mitmTunnel) h2RoundTripOn(conn net.Conn, host string, req *http.Request
 		x.Error = err.Error()
 		return nil
 	}
-	defer cc.Close()
-	return m.h2RoundTripOnConn(cc, host, req, body, x)
+	resp := m.h2RoundTripOnConn(cc, host, req, body, length, x)
+	if resp == nil {
+		_ = cc.Close()
+		return nil
+	}
+	resp.Body = &connClosingBody{ReadCloser: resp.Body, close: cc.Close}
+	return resp
 }
 
-func (m *mitmTunnel) h2RoundTripFull(conn net.Conn, host string, req *http.Request, body []byte, x *mitm.Exchange, fingerprint utls.ClientHelloID, insecure bool) *http.Response {
+// connClosingBody closes the throwaway h2 connection once the body is fully
+// consumed or abandoned.
+type connClosingBody struct {
+	io.ReadCloser
+	close func() error
+	once  sync.Once
+}
+
+func (b *connClosingBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil {
+		b.once.Do(func() { _ = b.close() })
+	}
+	return n, err
+}
+
+func (b *connClosingBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(func() { _ = b.close() })
+	return err
+}
+
+func (m *mitmTunnel) h2RoundTripFull(conn net.Conn, host string, req *http.Request, body io.ReadCloser, length int64, x *mitm.Exchange, fingerprint utls.ClientHelloID, insecure bool) *http.Response {
 	client := utls.UClient(conn, &utls.Config{
 		ServerName:         host,
 		NextProtos:         []string{"h2"},
@@ -753,31 +1211,7 @@ func (m *mitmTunnel) h2RoundTripFull(conn net.Conn, host string, req *http.Reque
 		_ = conn.Close()
 		return nil
 	}
-	return m.h2RoundTripOn(client, host, req, body, x)
-}
-
-func decodeBody(data []byte, encoding string) ([]byte, bool) {
-	var reader io.Reader
-	switch strings.ToLower(strings.TrimSpace(encoding)) {
-	case "gzip":
-		gz, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return nil, false
-		}
-		defer gz.Close()
-		reader = gz
-	case "deflate":
-		reader = flate.NewReader(bytes.NewReader(data))
-	case "br":
-		reader = brotli.NewReader(bytes.NewReader(data))
-	default:
-		return nil, false
-	}
-	decoded, err := io.ReadAll(io.LimitReader(reader, mitmBodyLimit+1))
-	if err != nil || len(decoded) > mitmBodyLimit {
-		return nil, false
-	}
-	return decoded, true
+	return m.h2RoundTripOn(client, host, req, body, length, x)
 }
 
 // captureProto normalizes the wire protocol of one request for the request
@@ -823,29 +1257,18 @@ func connectionID(md *C.Metadata) string {
 	return ""
 }
 
-func syntheticResponse(req *http.Request, action string) *http.Response {
-	var body []byte
-	contentType := "text/plain; charset=utf-8"
-	switch action {
-	case "reject-img":
-		contentType = "image/gif"
-		body = []byte{0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b}
-	case "reject-dict":
-		contentType = "application/json"
-		body = []byte("{}")
-	case "reject-array":
-		contentType = "application/json"
-		body = []byte("[]")
-	}
+// reject200Response is the FlClash reject-200 extension: a final HTTP 200
+// with an empty body and no validators, never a rewritten upstream status.
+func reject200Response(req *http.Request) *http.Response {
 	return &http.Response{
 		Status:        "200 OK",
 		StatusCode:    http.StatusOK,
 		Proto:         req.Proto,
 		ProtoMajor:    req.ProtoMajor,
 		ProtoMinor:    req.ProtoMinor,
-		Header:        http.Header{"Content-Type": []string{contentType}, "Content-Length": []string{strconv.Itoa(len(body))}},
-		Body:          io.NopCloser(bytes.NewReader(body)),
-		ContentLength: int64(len(body)),
+		Header:        http.Header{"Content-Length": []string{"0"}},
+		Body:          io.NopCloser(bytes.NewReader(nil)),
+		ContentLength: 0,
 		Request:       req,
 	}
 }

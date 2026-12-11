@@ -185,7 +185,7 @@ mitm:
 	if !mitmEngine().ShouldDecrypt("a.test") || mitmEngine().ShouldDecrypt("b.test") {
 		t.Fatal("hostname rules were not applied")
 	}
-	if _, action, _, _ := mitmEngine().RewriteURL("https://a.test/ad"); action != "reject" {
+	if decision := mitmEngine().DecideURL("https://a.test/ad"); decision.Action != mitm.URLReject {
 		t.Fatal("url-rewrite rule was not applied")
 	}
 
@@ -361,7 +361,7 @@ func TestDecodeBodyHandlesContentEncodings(t *testing.T) {
 		{"plain", plain, "identity"},
 		{"unknown", plain, "zstd"},
 	} {
-		got, ok := decodeBody(tc.data, tc.enc)
+		got, ok := decodeBodyBounded(tc.data, tc.enc)
 		if tc.enc == "gzip" || tc.enc == " GZip " {
 			if !ok || string(got) != string(plain) {
 				t.Fatalf("%s: decode failed or wrong: %q", tc.name, got)
@@ -492,7 +492,7 @@ func TestH2RoundTripKeepsProtoAndTrailer(t *testing.T) {
 		req.URL.Host = ""
 		req.URL.Scheme = ""
 		x := &mitm.Exchange{}
-		resp := m.h2RoundTripFull(conn, "test.local", req, []byte("req"), x, utls.HelloGolang, true)
+		resp := m.h2RoundTripFull(conn, "test.local", req, io.NopCloser(bytes.NewReader([]byte("req"))), 3, x, utls.HelloGolang, true)
 		end <- resp
 	}()
 

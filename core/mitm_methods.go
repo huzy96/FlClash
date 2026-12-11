@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"core/mitm"
+	"core/script"
 
 	"github.com/metacubex/mihomo/constant"
 )
@@ -16,6 +17,7 @@ type mitmRuntime struct {
 	authority *mitm.Authority
 	store     *mitm.Store
 	engine    *mitm.Engine
+	scripts   *script.Snapshot
 }
 
 var mitmState = mitmRuntime{store: mitm.NewStore(), engine: mitm.Compile(mitm.Rules{})}
@@ -45,9 +47,15 @@ func initMitmLocked(homeDir string) {
 }
 
 func setMitmRules(rules mitm.Rules) {
+	engine := mitm.Compile(rules)
+	snapshot := script.Compile(rules.Script, scriptResourceDir(), scriptExecutionEnabled.Load())
 	mitmState.mu.Lock()
-	mitmState.engine = mitm.Compile(rules)
+	mitmState.engine = engine
+	mitmState.scripts = snapshot
 	mitmState.mu.Unlock()
+	// Publishing outside mitmState.mu: the scheduler's first event runs can
+	// synchronously re-enter mitmScripts(), which takes the same lock.
+	scriptScheduler.Publish(snapshot, engineStartedForScripts.Swap(false))
 }
 
 func mitmEngine() *mitm.Engine {
@@ -147,13 +155,6 @@ func handleMitmTranscodeCharset(params mitmTranscodeCharsetParams) mitmTranscode
 		return mitmTranscodeCharsetResult{}
 	}
 	return mitmTranscodeCharsetResult{Data: base64.StdEncoding.EncodeToString(utf8)}
-}
-
-func handleMitmRunScript(params mitmScriptParams) mitm.ScriptOutput {
-	return mitm.ScriptOutput{
-		Logs:  []string{},
-		Error: "request-level scripts are not implemented by this core",
-	}
 }
 
 func handleMitmCapture(on bool) {

@@ -48,6 +48,10 @@ func loadMitmConfig() {
 	assign("client-source-address", &rules.ClientSourceAddress)
 	assign("skip-server-cert-verify-hostname", &rules.SkipVerifyHostname)
 	assign("script", &rules.Script)
+	// The authorization gate defaults to on; only an explicit false closes
+	// it. It must be set before setMitmRules compiles the snapshot.
+	scriptable, ok := section["script-enable"].(bool)
+	scriptExecutionEnabled.Store(!ok || scriptable)
 	setMitmRules(rules)
 
 	enable, _ := section["enable"].(bool)
