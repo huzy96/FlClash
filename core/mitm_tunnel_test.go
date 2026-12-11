@@ -286,6 +286,7 @@ func TestSniffALPNReadsClientOffer(t *testing.T) {
 		_ = u.Handshake()
 	}()
 	offer := sniffALPN(N.NewBufferedConn(server))
+	_ = server.Close()
 	<-done
 	if len(offer) != 2 || offer[0] != "h2" || offer[1] != "http/1.1" {
 		t.Fatalf("ALPN offer = %v, want [h2 http/1.1]", offer)
