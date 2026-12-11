@@ -1,0 +1,9 @@
+quickjs-ng v0.18.0
+https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.18.0.tar.gz
+sha256: 28bcd89aa3683fd2a946537e5ce3f11cc46b5cbf3383c7561aaef3df5ff9f1dd
+
+Vendored files are the qjs library sources from CMakeLists.txt (qjs_sources:
+quickjs.c, libregexp.c, libunicode.c, dtoa.c) plus the headers they include.
+quickjs-libc.c (std/os modules) is deliberately excluded: scripts run in a
+bare context. Upgrade only by replacing the whole directory and rerunning the
+package tests; record the new tag and checksum here.
