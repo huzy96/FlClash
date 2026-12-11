@@ -71,6 +71,29 @@ func SetEventListener(handler ResultHandler) {
 	})
 }
 
+// ScriptNotificationHandler is how the app posts a script's $notification;
+// the method returns an error so gobind clears any Java exception.
+type ScriptNotificationHandler interface {
+	Post(title, subtitle, body, openURL, clipboard string) error
+}
+
+// SetScriptNotificationHandler attaches the app's poster; nil detaches it,
+// after which $notification.post reports false to the script.
+func SetScriptNotificationHandler(handler ScriptNotificationHandler) {
+	core.SetScriptPoster(func(n core.ScriptNotification) error {
+		if handler == nil {
+			return nil
+		}
+		return handler.Post(n.Title, n.Subtitle, n.Body, n.OpenURL, n.Clipboard)
+	})
+}
+
+// HandleScriptNotificationAction delivers a notification tap payload (JSON)
+// to scripts subscribed to the notification event.
+func HandleScriptNotificationAction(payload string) {
+	core.DispatchScriptNotificationAction(payload)
+}
+
 func StopTun() {
 	core.StopTun()
 }

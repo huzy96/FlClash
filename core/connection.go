@@ -61,6 +61,7 @@ func handleClearDnsCache() {
 func handleNetworkChanged() {
 	handleClearDnsCache()
 	bumpRouteEpoch()
+	networkChangedDebounce.poke()
 }
 
 // A connection that went out over a network the device has left hangs until

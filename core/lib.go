@@ -50,6 +50,7 @@ func (th *TunHandler) start(fd int, stack, address, dns, options string) bool {
 	th.initHook()
 	th.mu.Unlock()
 	socketProtection.activate(th.callbacks.Protect)
+	notifyScriptEngineStarted()
 
 	// Android's VPN traffic enters through sing-tun instead of a listener, so
 	// the MITM wrapper has to be handed to it explicitly.
@@ -74,6 +75,7 @@ func (th *TunHandler) start(fd int, stack, address, dns, options string) bool {
 func (th *TunHandler) close() {
 	th.mu.Lock()
 	defer th.mu.Unlock()
+	notifyScriptEngineStopped()
 	th.clear()
 }
 
