@@ -122,6 +122,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Script-notification taps; internal only, never exported. -->
+        <receiver
+            android:name=".ScriptNotificationReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

@@ -2,6 +2,7 @@ package com.follow.clash.core
 
 import com.follow.clash.core.mobile.Mobile
 import com.follow.clash.core.mobile.ResultHandler
+import com.follow.clash.core.mobile.ScriptNotificationHandler
 import com.follow.clash.core.mobile.TunHandler
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -14,6 +15,35 @@ object Core {
     fun forceGC() = Mobile.forceGC()
 
     fun setMitmPressure(level: Int) = Mobile.setMitmPressure(level)
+
+    /** App-side poster for a script's $notification; throwing reports failure back to the script. */
+    fun interface ScriptPoster {
+        fun post(
+            title: String,
+            subtitle: String,
+            body: String,
+            openURL: String,
+            clipboard: String,
+        )
+    }
+
+    fun setScriptPoster(poster: ScriptPoster?) {
+        Mobile.setScriptNotificationHandler(
+            poster?.let {
+                object : ScriptNotificationHandler {
+                    override fun post(
+                        title: String,
+                        subtitle: String,
+                        body: String,
+                        openURL: String,
+                        clipboard: String,
+                    ) = it.post(title, subtitle, body, openURL, clipboard)
+                }
+            },
+        )
+    }
+
+    fun dispatchScriptNotificationAction(payload: String) = Mobile.handleScriptNotificationAction(payload)
 
     fun updateDNS(
         dns: String,

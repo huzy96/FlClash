@@ -1,5 +1,6 @@
 package com.follow.clash.plugins
 
+import com.follow.clash.ScriptNotificationPoster
 import com.follow.clash.ServiceController
 import com.follow.clash.ServiceState
 import com.follow.clash.StartFailure
@@ -35,6 +36,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             runCatching { Core.load() }
                 .onFailure { error -> GlobalState.log("Unable to load the Core: $error") }
         }
+        ScriptNotificationPoster.attach(binding.applicationContext)
         messenger = binding.binaryMessenger
         channel = MethodChannel(messenger, SERVICE_CHANNEL)
         channel.setMethodCallHandler(this)
@@ -53,6 +55,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         coreChannel.setMethodCallHandler(null)
         scope.cancel()
         ServiceController.setEventListener(null)
+        ScriptNotificationPoster.detach()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
