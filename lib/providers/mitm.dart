@@ -285,17 +285,46 @@ List<MitmModule> mitmModulesToAgree(Ref ref) => [
     if (module.awaitsConsent) module,
 ];
 
+/// Why the Core skips each of the user's own lines, by list and line.
+@riverpod
+Future<Map<MitmList, Map<String, String>>> mitmOwnIssues(Ref ref) async {
+  final mitm = ref.watch(
+    patchClashConfigProvider.select(
+      (state) => (
+        state.mitm.hostname,
+        state.mitm.urlRewrite,
+        state.mitm.headerRewrite,
+        state.mitm.bodyRewrite,
+        state.mitm.script,
+      ),
+    ),
+  );
+  final own = MitmRules(
+    hostname: mitm.$1,
+    urlRewrite: mitm.$2,
+    headerRewrite: mitm.$3,
+    bodyRewrite: mitm.$4,
+    script: mitm.$5,
+  );
+  if (MitmList.values.every((list) => own.linesOf(list).isEmpty)) {
+    return const {};
+  }
+  final check = await _checkOf(ref, own);
+  return check.issues;
+}
+
 /// Why the Core skips each of the user's hostnames, by the line.
 @riverpod
 Future<Map<String, String>> mitmHostnameIssues(Ref ref) async {
-  final hostname = ref.watch(
-    patchClashConfigProvider.select((state) => state.mitm.hostname),
-  );
-  if (hostname.isEmpty) {
-    return const {};
-  }
-  final check = await _checkOf(ref, MitmRules(hostname: hostname));
-  return check.issues[MitmList.hostname] ?? const {};
+  final issues = await ref.watch(mitmOwnIssuesProvider.future);
+  return issues[MitmList.hostname] ?? const {};
+}
+
+/// Why the Core skips each line of the user's own [list], by the line.
+@riverpod
+Future<Map<String, String>> mitmListIssues(Ref ref, MitmList list) async {
+  final issues = await ref.watch(mitmOwnIssuesProvider.future);
+  return issues[list] ?? const {};
 }
 
 typedef _MitmLineCheck = ({

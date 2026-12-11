@@ -375,7 +375,7 @@ final class MitmBodyProvider
   }
 }
 
-String _$mitmBodyHash() => r'bf38c11bea05417c720bfb6e04ef8fc39a9275cc';
+String _$mitmBodyHash() => r'390eddda6e9a5fb7f91579dc8708ec15c9719002';
 
 final class MitmBodyFamily extends $Family
     with
@@ -514,6 +514,52 @@ final class MitmModulesToAgreeProvider
 String _$mitmModulesToAgreeHash() =>
     r'b6472c1b0dca198af5710006b265ac11008a0ed7';
 
+/// Why the Core skips each of the user's own lines, by list and line.
+
+@ProviderFor(mitmOwnIssues)
+final mitmOwnIssuesProvider = MitmOwnIssuesProvider._();
+
+/// Why the Core skips each of the user's own lines, by list and line.
+
+final class MitmOwnIssuesProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<MitmList, Map<String, String>>>,
+          Map<MitmList, Map<String, String>>,
+          FutureOr<Map<MitmList, Map<String, String>>>
+        >
+    with
+        $FutureModifier<Map<MitmList, Map<String, String>>>,
+        $FutureProvider<Map<MitmList, Map<String, String>>> {
+  /// Why the Core skips each of the user's own lines, by list and line.
+  MitmOwnIssuesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mitmOwnIssuesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mitmOwnIssuesHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<Map<MitmList, Map<String, String>>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<Map<MitmList, Map<String, String>>> create(Ref ref) {
+    return mitmOwnIssues(ref);
+  }
+}
+
+String _$mitmOwnIssuesHash() => r'184c511506203f3eff4ee2102a7b98b9ae9e2de3';
+
 /// Why the Core skips each of the user's hostnames, by the line.
 
 @ProviderFor(mitmHostnameIssues)
@@ -559,7 +605,93 @@ final class MitmHostnameIssuesProvider
 }
 
 String _$mitmHostnameIssuesHash() =>
-    r'4f0429d464e66bd530c499fc03f6951d0913a5f6';
+    r'a7d5585bc191075816556fa9dd624e1de8abe44c';
+
+/// Why the Core skips each line of the user's own [list], by the line.
+
+@ProviderFor(mitmListIssues)
+final mitmListIssuesProvider = MitmListIssuesFamily._();
+
+/// Why the Core skips each line of the user's own [list], by the line.
+
+final class MitmListIssuesProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<String, String>>,
+          Map<String, String>,
+          FutureOr<Map<String, String>>
+        >
+    with
+        $FutureModifier<Map<String, String>>,
+        $FutureProvider<Map<String, String>> {
+  /// Why the Core skips each line of the user's own [list], by the line.
+  MitmListIssuesProvider._({
+    required MitmListIssuesFamily super.from,
+    required MitmList super.argument,
+  }) : super(
+         retry: null,
+         name: r'mitmListIssuesProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$mitmListIssuesHash();
+
+  @override
+  String toString() {
+    return r'mitmListIssuesProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<Map<String, String>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<Map<String, String>> create(Ref ref) {
+    final argument = this.argument as MitmList;
+    return mitmListIssues(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is MitmListIssuesProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$mitmListIssuesHash() => r'dba8e6d73f2a184efe50669848fddda8573937d9';
+
+/// Why the Core skips each line of the user's own [list], by the line.
+
+final class MitmListIssuesFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<Map<String, String>>, MitmList> {
+  MitmListIssuesFamily._()
+    : super(
+        retry: null,
+        name: r'mitmListIssuesProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// Why the Core skips each line of the user's own [list], by the line.
+
+  MitmListIssuesProvider call(MitmList list) =>
+      MitmListIssuesProvider._(argument: list, from: this);
+
+  @override
+  String toString() => r'mitmListIssuesProvider';
+}
 
 /// A module that fails to read adds nothing, so the VPN can still start.
 
@@ -605,7 +737,7 @@ final class EnabledMitmModulesProvider
 }
 
 String _$enabledMitmModulesHash() =>
-    r'5b135136f70420c16aba461ebd1dc05e8cc7ad9f';
+    r'd2160368d73532d43c570eab4cc7f194e979b9b3';
 
 @ProviderFor(mitmModuleExits)
 final mitmModuleExitsProvider = MitmModuleExitsProvider._();
