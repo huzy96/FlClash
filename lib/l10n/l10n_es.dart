@@ -608,6 +608,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get connectionsDecrypted => 'Descifradas';
 
   @override
+  String get connectionsProcessIpCheck => 'Comprobación de IP de salida';
+
+  @override
+  String get connectionsProcessServiceCheck => 'Comprobación de servicio';
+
+  @override
+  String get connectionsProcessScript => 'Script';
+
+  @override
   String get connectionRuleGlobal => 'Modo global';
 
   @override
@@ -3893,6 +3902,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get mitmModules => 'Módulos';
+
+  @override
+  String get rewrite => 'Reescritura';
+
+  @override
+  String get scriptExecution => 'Ejecución de scripts';
 
   @override
   String get mitmModule => 'Módulo';

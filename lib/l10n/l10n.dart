@@ -1212,6 +1212,24 @@ abstract class AppLocalizations {
   /// **'Decrypted'**
   String get connectionsDecrypted;
 
+  /// No description provided for @connectionsProcessIpCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbound IP check'**
+  String get connectionsProcessIpCheck;
+
+  /// No description provided for @connectionsProcessServiceCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Service check'**
+  String get connectionsProcessServiceCheck;
+
+  /// No description provided for @connectionsProcessScript.
+  ///
+  /// In en, this message translates to:
+  /// **'Script'**
+  String get connectionsProcessScript;
+
   /// No description provided for @connectionRuleGlobal.
   ///
   /// In en, this message translates to:
@@ -6815,6 +6833,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Modules'**
   String get mitmModules;
+
+  /// No description provided for @rewrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite'**
+  String get rewrite;
+
+  /// No description provided for @scriptExecution.
+  ///
+  /// In en, this message translates to:
+  /// **'Script execution'**
+  String get scriptExecution;
 
   /// No description provided for @mitmModule.
   ///

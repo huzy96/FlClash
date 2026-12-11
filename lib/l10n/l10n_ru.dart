@@ -597,6 +597,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get connectionsDecrypted => 'Расшифрованные';
 
   @override
+  String get connectionsProcessIpCheck => 'Проверка внешнего IP';
+
+  @override
+  String get connectionsProcessServiceCheck => 'Проверка сервиса';
+
+  @override
+  String get connectionsProcessScript => 'Скрипт';
+
+  @override
   String get connectionRuleGlobal => 'Глобальный режим';
 
   @override
@@ -3849,6 +3858,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mitmModules => 'Модули';
+
+  @override
+  String get rewrite => 'Перезапись';
+
+  @override
+  String get scriptExecution => 'Выполнение скриптов';
 
   @override
   String get mitmModule => 'Модуль';

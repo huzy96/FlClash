@@ -8,6 +8,7 @@ import 'package:fl_clash/views/config/filters.dart';
 import 'package:fl_clash/views/config/icon_sets.dart';
 import 'package:fl_clash/views/config/mitm.dart';
 import 'package:fl_clash/views/config/mitm_modules.dart';
+import 'package:fl_clash/views/config/mitm_rewrite.dart';
 import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/config/providers.dart';
 import 'package:fl_clash/views/config/scripts.dart';
@@ -95,6 +96,7 @@ class AdvancedConfigView extends ConsumerWidget {
               const MitmEnableItem(),
               const MitmModulesItem(),
               const MitmHostnameItem(),
+              const MitmRewriteItem(),
               ListItem.open(
                 title: Text(appLocalizations.options),
                 leading: const GlyphIcon(AppGlyphs.sliders),

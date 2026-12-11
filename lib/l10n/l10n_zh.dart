@@ -570,6 +570,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectionsDecrypted => '已解密';
 
   @override
+  String get connectionsProcessIpCheck => '出口 IP 查询';
+
+  @override
+  String get connectionsProcessServiceCheck => '服务检测';
+
+  @override
+  String get connectionsProcessScript => '脚本';
+
+  @override
   String get connectionRuleGlobal => '全局模式';
 
   @override
@@ -3626,6 +3635,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mitmModules => '模块';
+
+  @override
+  String get rewrite => '重写';
+
+  @override
+  String get scriptExecution => '脚本执行';
 
   @override
   String get mitmModule => '模块';

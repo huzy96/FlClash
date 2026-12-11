@@ -574,6 +574,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get connectionsDecrypted => '復号済み';
 
   @override
+  String get connectionsProcessIpCheck => '出口 IP 確認';
+
+  @override
+  String get connectionsProcessServiceCheck => 'サービス検査';
+
+  @override
+  String get connectionsProcessScript => 'スクリプト';
+
+  @override
   String get connectionRuleGlobal => 'グローバルモード';
 
   @override
@@ -3666,6 +3675,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mitmModules => 'モジュール';
+
+  @override
+  String get rewrite => 'リライト';
+
+  @override
+  String get scriptExecution => 'スクリプト実行';
 
   @override
   String get mitmModule => 'モジュール';

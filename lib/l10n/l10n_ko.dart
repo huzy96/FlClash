@@ -574,6 +574,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get connectionsDecrypted => '복호화됨';
 
   @override
+  String get connectionsProcessIpCheck => '아웃바운드 IP 확인';
+
+  @override
+  String get connectionsProcessServiceCheck => '서비스 확인';
+
+  @override
+  String get connectionsProcessScript => '스크립트';
+
+  @override
   String get connectionRuleGlobal => '전역 모드';
 
   @override
@@ -3742,6 +3751,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get mitmModules => '모듈';
+
+  @override
+  String get rewrite => '재작성';
+
+  @override
+  String get scriptExecution => '스크립트 실행';
 
   @override
   String get mitmModule => '모듈';
