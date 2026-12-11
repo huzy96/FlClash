@@ -31,6 +31,13 @@ const (
 	probeScanOverlap = 256
 )
 
+// Probe origins, suffixed to the process name the connection list shows.
+const (
+	probeSourceOutboundIp   = "ip-check"
+	probeSourceServiceCheck = "service-check"
+	probeSourceScript       = "script"
+)
+
 var (
 	probeSlots = make(slots, probeConcurrency)
 
@@ -46,19 +53,29 @@ type probeRoute struct {
 // of the most recent one, which after redirects is the one that produced the
 // final response.
 type probeDialer struct {
-	proxy constant.Proxy
+	proxy  constant.Proxy
+	source string
 
 	mu    sync.Mutex
 	last  *routedConn
 	dials []*routedConn
 }
 
-func probeMetadata(address string) (*constant.Metadata, error) {
+// probeProcess names an inner connection after its origin, so the
+// connection list can tell a probe from traffic the user sent.
+func probeProcess(source string) string {
+	if source == "" {
+		return constant.MihomoName
+	}
+	return constant.MihomoName + ":" + source
+}
+
+func probeMetadata(address string, source string) (*constant.Metadata, error) {
 	metadata := &constant.Metadata{
 		NetWork: constant.TCP,
 		Type:    constant.INNER,
 		DNSMode: constant.DNSNormal,
-		Process: constant.MihomoName,
+		Process: probeProcess(source),
 	}
 	if err := metadata.SetRemoteAddress(address); err != nil {
 		return nil, err
@@ -67,7 +84,7 @@ func probeMetadata(address string) (*constant.Metadata, error) {
 }
 
 func (d *probeDialer) dial(ctx context.Context, _ string, address string) (net.Conn, error) {
-	metadata, err := probeMetadata(address)
+	metadata, err := probeMetadata(address, d.source)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +254,9 @@ type probeRequest struct {
 	timeout   time.Duration
 	maxBody   int64
 
+	// source labels the connection list entry, as mihomo:<source>.
+	source string
+
 	// A followed redirect loses the Location that Netflix names its region in.
 	noRedirect bool
 
@@ -272,7 +292,7 @@ func runProbe(parent context.Context, req probeRequest) *ProbeResult {
 		return result
 	}
 
-	dialer := &probeDialer{}
+	dialer := &probeDialer{source: req.source}
 	if req.proxyName != "" {
 		dialer.proxy = lookupProxy(req.proxyName)
 		if dialer.proxy == nil {

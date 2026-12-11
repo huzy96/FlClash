@@ -235,7 +235,7 @@ func handleCheckRoutes(params *CheckRoutesParams) *RouteCheck {
 }
 
 func resolveExit(host string, proxyName string) string {
-	metadata, err := probeMetadata(host)
+	metadata, err := probeMetadata(host, "")
 	if proxyName != "" {
 		return exitThrough(lookupProxy(proxyName), metadata)
 	}

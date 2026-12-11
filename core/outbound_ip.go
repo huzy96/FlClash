@@ -126,6 +126,7 @@ func probeOutboundIpSource(ctx context.Context, url string, proxyName string, ti
 		timeout:   timeout,
 		maxBody:   outboundIpMaxBody,
 		recorder:  hits,
+		source:    probeSourceOutboundIp,
 	})
 	if result == nil || result.Error != "" || result.StatusCode != http.StatusOK || !mentionsIp(result.Body) {
 		return nil

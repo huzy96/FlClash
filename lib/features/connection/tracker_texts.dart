@@ -153,6 +153,16 @@ String trackerCopyText(TrackerInfo trackerInfo) {
   return trackerEndpointText(metadata.destinationIP, metadata.destinationPort);
 }
 
+/// The Core names a connection it probes with after the probe's origin, as
+/// `mihomo:<source>`; show that origin localized instead of the raw name.
+String trackerProcessText(AppLocalizations appLocalizations, String process) =>
+    switch (process.trim()) {
+      'mihomo:ip-check' => appLocalizations.connectionsProcessIpCheck,
+      'mihomo:service-check' => appLocalizations.connectionsProcessServiceCheck,
+      'mihomo:script' => appLocalizations.connectionsProcessScript,
+      final other => other,
+    };
+
 /// The line under a connection's name: its app, the node it left by, and
 /// whether it is still open.
 String trackerHeadline(
@@ -160,7 +170,7 @@ String trackerHeadline(
   TrackerInfo trackerInfo,
   String lifetime,
 ) => [
-  trackerInfo.metadata.process.trim(),
+  trackerProcessText(appLocalizations, trackerInfo.metadata.process),
   for (final part in trackerHeadlineLabels(
     appLocalizations,
     trackerInfo,
