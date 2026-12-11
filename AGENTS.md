@@ -45,6 +45,12 @@ Read these only when the task touches their area:
   and never edit generated files.
 - Core lifecycle transitions live in `lib/core/lifecycle.dart` and Android service intent arbitration in
   `ServiceState`; UI and providers request transitions, never own them. Keep start/stop/restart latest-intent-safe.
+- Commit automatically after each completed small feature or fix, once its checks pass: one logical change per commit,
+  about 200 changed lines at most, larger work split into green self-contained steps. See Automatic Commits in
+  [rules.md](.agents/rules.md).
+- Reproduce a bug before fixing it, diagnose a failure instead of retrying it, add no unrequested dependency, and
+  update docs and agent rules in the same commit as the behavior they describe. See Development Workflow in
+  [rules.md](.agents/rules.md).
 - Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as
   regular commits. See Commit Messages in [rules.md](.agents/rules.md).
 - Never write machine-local identifiers into the repository: the home directory or user name, an absolute checkout

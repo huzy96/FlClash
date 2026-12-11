@@ -14,6 +14,8 @@ These are repository coding and testing conventions. Codex command permission ru
 - [Testing Rules](#testing-rules)
 - [Running the App Locally](#running-the-app-locally)
 - [Commit Messages](#commit-messages)
+- [Automatic Commits](#automatic-commits)
+- [Development Workflow](#development-workflow)
 - [Migrations](#migrations)
 - [rsFeature](#rsfeature)
 - [Generated Code](#generated-code)
@@ -295,10 +297,12 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
 - Package `init` in the Android library runs while the `.so` is being loaded, so a panic there takes the application
   down before it can report anything. `platform/limit.go` arms an fd-pressure probe and degrades to never blocking when
   it cannot; keep that shape for anything else `init` sets up that correctness does not depend on.
-- No file in `core/` uses cgo: the only C in the Android library is the glue gobind generates during `gomobile bind`.
-  Android-only files take `//go:build android` and desktop-only ones `!android`, so `GOOS=android CGO_ENABLED=0 go vet`
-  checks the Android side without an NDK. Keep it that way; cgo in `core/` puts the NDK back in front of that vet and of
-  `go build ./...` on every developer machine.
+- `core/` stays cgo-free everywhere except `core/script/quickjs/`, which embeds the vendored QuickJS-NG engine for
+  HTTP Rewrite scripting (see `docs/http-rewrite-design.md`). Every cgo file there has a `!cgo` twin that keeps
+  `CGO_ENABLED=0 go build ./...`, `go test .`, and `GOOS=android CGO_ENABLED=0 go vet` working without an NDK, and
+  cgo-only tests take `//go:build cgo`. No other package may grow a cgo file; the only other C in the Android library
+  is the glue gobind generates during `gomobile bind`. Android-only files take `//go:build android` and desktop-only
+  ones `!android`.
 
 ## Lifecycle Rules
 
@@ -717,6 +721,54 @@ Changelog: Per-profile override scripts
 `feat`, `fix`, `perf`, `revert` and breaking commits are collected by default; every other type is dropped unless it
 carries a `Changelog:` trailer. Commits missing a trailer reuse their subject; for `feat`, `fix` and `perf` the hook
 says so without blocking.
+
+## Automatic Commits
+
+An agent commits on its own once a unit of work is done; the user does not have to ask. One completed small feature,
+one fix, or one self-contained refactor is one commit, made as soon as it is verified instead of being saved up for
+the end of a session. Small frequent commits keep every change reviewable, revertable on its own, and bisectable.
+
+- **Green before committed.** Run the checks the change reaches (the verification rule in `AGENTS.md`) and commit only
+  after they pass. Work that still fails stays uncommitted; report what blocks it rather than recording a broken
+  state.
+- **Atomic, not merely small.** A commit is one logical change whose subject needs no "and", builds on its own, and
+  passes the tests that cover it. Tests land in the same commit as the behavior they pin, and regenerated code lands
+  with the source change that produced it.
+- **About 200 changed lines per commit.** Count added plus deleted lines (`git diff --stat`). Past roughly 200, split
+  at a natural seam — model plus generated code, then logic, then UI, then docs — so every step still compiles and is
+  green on its own. Generated output (`lib/l10n/`, `lib/**/generated/`) and mechanical renames may exceed the budget;
+  a hand-written diff does not grow past it just because splitting is tedious.
+- **Stage deliberately.** `git add` explicit paths, never `git add -A` or `git add .`; the user's unrelated
+  uncommitted changes and untracked files stay untouched. Review `git diff --cached` before committing: no scratch
+  files, debug output, secrets, or machine-local identifiers.
+- **Commit locally only.** No push, amend, rebase, or other history rewrite without an explicit request. Follow-ups
+  land as regular commits (see Fixup Commits).
+- Messages follow Commit Messages above: Conventional Commits, no agent `Co-authored-by`, and the `Changelog:`
+  trailer rules.
+
+## Development Workflow
+
+General working rules distilled from common development practice. They apply to every change; the repository-specific
+rules live in the other sections.
+
+- **Read before writing.** Understand the code being changed and its callers first; a patch written against a guessed
+  API costs more than the reading it skipped.
+- **Reproduce before fixing.** A bug fix starts from a failing test or a concrete reproduction, and the fix is done
+  when that reproduction passes. A fix that cannot be demonstrated is a guess, and the regression test belongs in the
+  same commit.
+- **Diagnose, do not retry.** When a command or test fails, read the error and find the root cause. Do not rerun the
+  same failing command in a loop, weaken a test or a gate to make it pass, or patch around a symptom whose cause is
+  still unknown.
+- **Smallest sufficient diff.** Change only what the request needs, in the style of the surrounding code. An
+  unrequested refactor, cleanup, or formatting sweep is reported as a follow-up, not folded into the diff.
+- **No dead or half-wired code in a commit.** Every committed state is deployable: no unreachable branches, unused
+  imports, or features wired halfway with the rest "to come later" — split the work instead.
+- **Dependencies are scope.** Add no package or tool the request does not need. A necessary dependency change gets its
+  own commit with the reason in the message, and lockfiles are regenerated, never hand-edited.
+- **Docs move with behavior.** When a change alters a command, convention, or rule, update the relevant docs and
+  `.agents/` entries in the same commit. Stale instructions mislead the next reader and the next agent.
+- **Review your own diff.** Before committing, read `git diff --cached` end to end and check it against the request:
+  everything present belongs, everything requested is there.
 
 ## Migrations
 
