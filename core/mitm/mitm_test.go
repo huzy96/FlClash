@@ -83,10 +83,10 @@ func TestAuthorityIssuesHostLeaf(t *testing.T) {
 func TestValidateReportsOnlyBadLines(t *testing.T) {
 	rules := Rules{
 		Hostname:   []string{"a.test", "*.b.test", "-blocked.test"},
-		URLRewrite: []string{`^https://a\.test/x _ reject`, `^https://a\.test/old https://a.test/new 307`, "^[unclosed _ reject"},
+		URLRewrite: []string{`^https://a\.test/x reject`, `^https://a\.test/old https://a.test/new 307`, "^[unclosed reject"},
 		HeaderRewrite: []string{
-			`^https://a\.test request-del X-Ad`,
-			"^https://a.test missing-action",
+			`http-request ^https://a\.test header-del X-Ad`,
+			"http-request ^https://a.test missing-action",
 		},
 	}
 	issues := Validate(rules)
@@ -104,10 +104,10 @@ func TestValidateReportsOnlyBadLines(t *testing.T) {
 func TestEngineHostnameAndRewrite(t *testing.T) {
 	e := Compile(Rules{
 		Hostname:   []string{"*.b.test", "-blocked.b.test", "a.test"},
-		URLRewrite: []string{`^https://a\.test/old https://a.test/new 307`, `^https://a\.test/ad - reject`},
+		URLRewrite: []string{`^https://a\.test/old https://a.test/new 307`, `^https://a\.test/ad reject`},
 		HeaderRewrite: []string{
-			`^https://a\.test request-del X-Ad`,
-			`^https://a\.test response-add X-Seen 1`,
+			`http-request ^https://a\.test header-del X-Ad`,
+			`http-response ^https://a\.test header-add X-Seen 1`,
 		},
 	})
 	for _, tc := range []struct {
@@ -123,20 +123,112 @@ func TestEngineHostnameAndRewrite(t *testing.T) {
 			t.Errorf("ShouldDecrypt(%q) = %v, want %v", tc.host, got, tc.want)
 		}
 	}
-	url, action, status, rewritten := e.RewriteURL("https://a.test/old")
-	if !rewritten || url != "https://a.test/new" || action != "redirect" || status != 307 {
-		t.Fatalf("redirect = %q %q %d %v", url, action, status, rewritten)
+	if decision := e.DecideURL("https://a.test/old"); decision.Action != URLRedirect ||
+		decision.Target != "https://a.test/new" || decision.Status != 307 {
+		t.Fatalf("redirect = %+v", decision)
 	}
-	_, action, _, rewritten = e.RewriteURL("https://a.test/ad")
-	if !rewritten || action != "reject" {
-		t.Fatalf("reject = %q %v", action, rewritten)
+	if decision := e.DecideURL("https://a.test/ad"); decision.Action != URLReject {
+		t.Fatalf("reject = %+v", decision)
 	}
 	headers := map[string][]string{"X-Ad": {"1"}}
-	if kinds := e.RewriteRequestHeaders("https://a.test/old", headers); len(kinds) != 1 {
+	if kinds := e.ApplyRequestHeaders("https://a.test/old", headers); len(kinds) != 1 {
 		t.Fatalf("header action kinds = %v", kinds)
 	}
 	if _, ok := headers["X-Ad"]; ok {
-		t.Fatal("request-del left the header behind")
+		t.Fatal("header-del left the header behind")
+	}
+	responseHeaders := map[string][]string{}
+	if kinds := e.ApplyResponseHeaders("https://a.test/old", responseHeaders); len(kinds) != 1 {
+		t.Fatalf("response header kinds = %v", kinds)
+	}
+	if responseHeaders["X-Seen"][0] != "1" {
+		t.Fatalf("header-add missing: %v", responseHeaders)
+	}
+}
+
+func TestEngineTwoFieldRejectCompiles(t *testing.T) {
+	e := Compile(Rules{URLRewrite: []string{`^https://a\.test/ad reject`}})
+	if len(e.Diagnostics()) != 0 {
+		t.Fatalf("diagnostics: %v", e.Diagnostics())
+	}
+	if decision := e.DecideURL("https://a.test/ad"); decision.Action != URLReject {
+		t.Fatalf("decision = %+v", decision)
+	}
+}
+
+func TestEngineTransparentURLReplace(t *testing.T) {
+	e := Compile(Rules{URLRewrite: []string{`^https://a\.test/old/(.*) https://a.test/new/$1 header`}})
+	decision := e.DecideURL("https://a.test/old/path?q=1")
+	if decision.Action != URLReplace || decision.Target != "https://a.test/new/path?q=1" {
+		t.Fatalf("decision = %+v", decision)
+	}
+	// The first matching rule wins; a later rule never chains.
+	e = Compile(Rules{URLRewrite: []string{
+		`^https://a\.test/1 https://a.test/2 header`,
+		`^https://a\.test/2 https://a.test/3 header`,
+	}})
+	if decision := e.DecideURL("https://a.test/1"); decision.Target != "https://a.test/2" {
+		t.Fatalf("chained decision = %+v", decision)
+	}
+}
+
+func TestEngineBodyReplaceUsesRegex(t *testing.T) {
+	e := Compile(Rules{BodyRewrite: []string{
+		`http-response ^https://a\.test "foo(\d+)" bar$1`,
+	}})
+	body, kinds := e.ApplyResponseBody("https://a.test/x", []byte("foo123 foo"))
+	if len(kinds) != 1 {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	if string(body) != "bar123 foo" {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestEngineJQ(t *testing.T) {
+	e := Compile(Rules{BodyRewrite: []string{
+		`http-response-jq ^https://a\.test .items |= map(. + 1)`,
+	}})
+	body, kinds := e.ApplyResponseBody("https://a.test/x", []byte(`{"items":[1,2]}`))
+	if len(kinds) != 1 {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	if string(body) != `{"items":[2,3]}` {
+		t.Fatalf("body = %q", body)
+	}
+	// Invalid JSON input fails the action and keeps the body.
+	body, kinds = e.ApplyResponseBody("https://a.test/x", []byte(`not json`))
+	if len(kinds) != 0 || string(body) != "not json" {
+		t.Fatalf("invalid input = %q %v", body, kinds)
+	}
+	// Empty output keeps the body, per Surge.
+	e = Compile(Rules{BodyRewrite: []string{
+		`http-response-jq ^https://a\.test empty`,
+	}})
+	body, kinds = e.ApplyResponseBody("https://a.test/x", []byte(`{"a":1}`))
+	if string(body) != `{"a":1}` {
+		t.Fatalf("empty output replaced the body: %q", body)
+	}
+	// More than one output fails the action.
+	e = Compile(Rules{BodyRewrite: []string{
+		`http-response-jq ^https://a\.test .items[]`,
+	}})
+	_, kinds = e.ApplyResponseBody("https://a.test/x", []byte(`{"items":[1,2]}`))
+	if len(kinds) != 0 {
+		t.Fatalf("multiple outputs applied: %v", kinds)
+	}
+}
+
+func TestEngineUnsupportedLinesBecomeDiagnostics(t *testing.T) {
+	e := Compile(Rules{
+		URLRewrite: []string{`^https://a\.test/img reject-img`},
+		MapLocal:   []string{"^https://a\\.test data.json"},
+	})
+	if len(e.Diagnostics()) != 2 {
+		t.Fatalf("diagnostics = %v", e.Diagnostics())
+	}
+	if decision := e.DecideURL("https://a.test/img"); decision.Action != URLNone {
+		t.Fatalf("unsupported reject-img executed: %+v", decision)
 	}
 }
 
