@@ -2224,11 +2224,16 @@ abstract class Mitm with _$Mitm {
   const factory Mitm({
     @Default(false) bool enable,
     @Default([]) List<String> hostname,
+    @Default([]) @JsonKey(name: 'url-rewrite') List<String> urlRewrite,
+    @Default([]) @JsonKey(name: 'header-rewrite') List<String> headerRewrite,
+    @Default([]) @JsonKey(name: 'body-rewrite') List<String> bodyRewrite,
+    @Default([]) @JsonKey(name: 'script') List<String> script,
     @Default(false)
     @JsonKey(name: 'skip-server-cert-verify')
     bool skipServerCertVerify,
     @Default(true) @JsonKey(name: 'auto-quic-block') bool autoQuicBlock,
     @Default(false) bool h2,
+    @Default(true) @JsonKey(name: 'script-enable') bool scriptEnable,
     @Default(false) @JsonKey(name: 'decrypt-untrusted') bool decryptUntrusted,
     @JsonKey(name: 'trusted-fingerprint') String? trustedFingerprint,
     @Default(false) bool capture,
@@ -2273,6 +2278,24 @@ Map<String, Object> _mitmLimits({required bool isAndroid}) =>
 extension MitmExt on Mitm {
   bool get capturesHttp => enable && capture;
 
+  /// The lists the user edits, ahead of what modules add.
+  MitmRules get ownRules => MitmRules(
+    hostname: hostname,
+    urlRewrite: urlRewrite,
+    headerRewrite: headerRewrite,
+    bodyRewrite: bodyRewrite,
+    script: script,
+  );
+
+  List<String> linesOf(MitmList list) => switch (list) {
+    MitmList.hostname => hostname,
+    MitmList.urlRewrite => urlRewrite,
+    MitmList.headerRewrite => headerRewrite,
+    MitmList.bodyRewrite => bodyRewrite,
+    MitmList.script => script,
+    _ => const <String>[],
+  };
+
   int captureLimit({required bool isAndroid}) =>
       captureEntries ??
       _mitmLimits(isAndroid: isAndroid)['capture-entries']! as int;
@@ -2295,10 +2318,14 @@ extension MitmExt on Mitm {
     ],
   );
 
-  /// The hostnames come from [rules] alone, which the user's own lead.
+  /// The rule lists come from [rules] alone, which the user's own lead.
   Map<String, Object?> coreJson(MitmRules rules) {
     final json = toJson()
       ..remove('hostname')
+      ..remove('url-rewrite')
+      ..remove('header-rewrite')
+      ..remove('body-rewrite')
+      ..remove('script')
       ..remove('decrypt-untrusted')
       ..remove('trusted-fingerprint')
       ..remove('capture')

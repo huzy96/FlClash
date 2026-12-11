@@ -183,8 +183,8 @@ class MitmModuleContent {
   ];
 }
 
-/// The user's own hostnames come first, so an exclusion they wrote holds
-/// against any module.
+/// The user's own lists come first, so an exclusion or rewrite they wrote
+/// holds against any module.
 ({
   MitmRules mitm,
   List<String> rules,
@@ -192,7 +192,7 @@ class MitmModuleContent {
   Set<String> exits,
   MitmNetwork network,
 })
-mergeMitmModules(List<String> hostname, Iterable<MitmModuleContent> modules) {
+mergeMitmModules(MitmRules own, Iterable<MitmModuleContent> modules) {
   final contents = modules.toList();
   List<String> all(List<String> Function(MitmModuleContent) of) => [
     for (final module in contents) ...of(module),
@@ -200,18 +200,21 @@ mergeMitmModules(List<String> hostname, Iterable<MitmModuleContent> modules) {
   return (
     mitm: MitmRules(
       hostname: [
-        ...hostname,
+        ...own.hostname,
         ...all((module) => module.insertedHostname),
         ...all((module) => module.hostname),
       ],
-      urlRewrite: all((module) => module.urlRewrite),
-      headerRewrite: all((module) => module.headerRewrite),
-      bodyRewrite: all((module) => module.bodyRewrite),
+      urlRewrite: [...own.urlRewrite, ...all((module) => module.urlRewrite)],
+      headerRewrite: [
+        ...own.headerRewrite,
+        ...all((module) => module.headerRewrite),
+      ],
+      bodyRewrite: [...own.bodyRewrite, ...all((module) => module.bodyRewrite)],
       mapLocal: all((module) => module.mapLocal),
       requestBodyMock: all((module) => module.requestBodyMock),
       clientSourceAddress: all((module) => module.clientSourceAddress),
       skipVerifyHostname: all((module) => module.skipVerifyHostname),
-      script: all((module) => module.script),
+      script: [...own.script, ...all((module) => module.script)],
       h2: contents.any((module) => module.h2),
     ),
     rules: all((module) => module.rules),

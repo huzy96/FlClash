@@ -1040,9 +1040,28 @@ _Mitm _$MitmFromJson(Map<String, dynamic> json) => _Mitm(
   hostname:
       (json['hostname'] as List<dynamic>?)?.map((e) => e as String).toList() ??
       const [],
+  urlRewrite:
+      (json['url-rewrite'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  headerRewrite:
+      (json['header-rewrite'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  bodyRewrite:
+      (json['body-rewrite'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  script:
+      (json['script'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+      const [],
   skipServerCertVerify: json['skip-server-cert-verify'] as bool? ?? false,
   autoQuicBlock: json['auto-quic-block'] as bool? ?? true,
   h2: json['h2'] as bool? ?? false,
+  scriptEnable: json['script-enable'] as bool? ?? true,
   decryptUntrusted: json['decrypt-untrusted'] as bool? ?? false,
   trustedFingerprint: json['trusted-fingerprint'] as String?,
   capture: json['capture'] as bool? ?? false,
@@ -1052,9 +1071,14 @@ _Mitm _$MitmFromJson(Map<String, dynamic> json) => _Mitm(
 Map<String, dynamic> _$MitmToJson(_Mitm instance) => <String, dynamic>{
   'enable': instance.enable,
   'hostname': instance.hostname,
+  'url-rewrite': instance.urlRewrite,
+  'header-rewrite': instance.headerRewrite,
+  'body-rewrite': instance.bodyRewrite,
+  'script': instance.script,
   'skip-server-cert-verify': instance.skipServerCertVerify,
   'auto-quic-block': instance.autoQuicBlock,
   'h2': instance.h2,
+  'script-enable': instance.scriptEnable,
   'decrypt-untrusted': instance.decryptUntrusted,
   'trusted-fingerprint': instance.trustedFingerprint,
   'capture': instance.capture,

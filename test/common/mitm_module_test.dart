@@ -174,7 +174,7 @@ tcp-connection = true
         MitmModuleSkipReason.managedCa,
         MitmModuleSkipReason.setting,
       ]);
-      final merged = mergeMitmModules(const [], [
+      final merged = mergeMitmModules(const MitmRules(), [
         parseMitmModule('[MITM]\nh2 = false'),
         content,
       ]);
@@ -530,7 +530,7 @@ DOMAIN,probe.stream.a.test
         '[Ruleset Sample]\nDOMAIN,a.test\n[Rule]\nRULE-SET,Sample,REJECT',
       );
       final b = parseMitmModule('[Ruleset Sample]\nDOMAIN,b.test');
-      final merged = mergeMitmModules(const [], [a, b]);
+      final merged = mergeMitmModules(const MitmRules(), [a, b]);
       final name = setOf(a, 0);
       expect(name, startsWith('mitm-'));
       expect(merged.ruleProviders[name]!['payload'], [
@@ -722,7 +722,7 @@ hosts:
     });
 
     test('later modules go over earlier ones when merged', () {
-      final merged = mergeMitmModules(const [], [
+      final merged = mergeMitmModules(const MitmRules(), [
         parseMitmModule('[General]\ndns-server = 1.1.1.1\nskip-proxy = a'),
         parseMitmModule('[General]\ndns-server = 8.8.8.8\nskip-proxy = b'),
       ]).network;
@@ -1684,7 +1684,13 @@ hostname = c.test
 DOMAIN,second.test,DIRECT
 ''');
 
-    final merged = mergeMitmModules(['-own.a.test'], [first, second]);
+    final merged = mergeMitmModules(
+      const MitmRules(
+        hostname: ['-own.a.test'],
+        urlRewrite: ['^https://own _ reject'],
+      ),
+      [first, second],
+    );
 
     expect(merged.mitm.hostname, [
       '-own.a.test',
@@ -1693,6 +1699,7 @@ DOMAIN,second.test,DIRECT
       'c.test',
     ]);
     expect(merged.mitm.urlRewrite, [
+      '^https://own _ reject',
       '^https://first _ reject',
       '^https://second _ reject',
     ]);
